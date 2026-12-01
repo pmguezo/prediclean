@@ -282,9 +282,6 @@
 		gap: 0.4rem;
 		align-items: center;
 	}
-	.cap {
-		text-transform: capitalize;
-	}
 	.acts {
 		margin-left: auto;
 	}

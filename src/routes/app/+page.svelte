@@ -109,7 +109,9 @@
 	}
 	.day h2 {
 		font-size: var(--step-1);
-		text-transform: capitalize;
+	}
+	.day h2::first-letter {
+		text-transform: uppercase;
 	}
 	.day ol {
 		padding-left: 1.2rem;

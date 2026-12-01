@@ -333,3 +333,11 @@ table.data th.r {
 		transition-duration: 0.01ms !important;
 	}
 }
+
+/* French: capitalise only the first letter (weekday at start of a label) */
+.cap {
+	display: inline-block;
+}
+.cap::first-letter {
+	text-transform: uppercase;
+}

@@ -421,9 +421,6 @@
 		font-size: var(--step-1);
 		margin-top: 0.25rem;
 	}
-	.cap {
-		text-transform: capitalize;
-	}
 	.more ul {
 		list-style: none;
 		padding: 0;
