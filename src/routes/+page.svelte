@@ -44,7 +44,7 @@
 		</div>
 		<figure class="quote">
 			<blockquote>
-				Je peux venir le jeudi matin. Cela ajoute 15 minutes à ma tournée. Avec ce que vaut mon heure, mes fournitures et la marge que je vise, mon minimum est de
+				Je peux venir jeudi matin. Cela ajoute 15 minutes à ma tournée. Avec ce que vaut mon heure, mes fournitures et la marge que je vise, mon minimum est de
 				<strong>50 € HT</strong> par passage.
 			</blockquote>
 			<figcaption>Ce que vous pouvez répondre à un syndic, chiffres à l’appui.</figcaption>

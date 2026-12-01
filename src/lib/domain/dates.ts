@@ -114,9 +114,9 @@ export function formatDateFr(d: ISODate, opts: Intl.DateTimeFormatOptions = { we
 	return new Intl.DateTimeFormat('fr-FR', { ...opts, timeZone: 'UTC' }).format(new Date(parseDate(d)));
 }
 
-/** "le matin" / "l'après-midi" phrase for a start minute. */
+/** "matin" / "après-midi" / "soir" for a start minute ("jeudi matin"). */
 export function partOfDay(min: number): string {
-	if (min < 12 * 60) return 'le matin';
-	if (min < 18 * 60) return "l'après-midi";
-	return 'le soir';
+	if (min < 12 * 60) return 'matin';
+	if (min < 18 * 60) return 'après-midi';
+	return 'soir';
 }

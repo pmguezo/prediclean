@@ -141,7 +141,7 @@
 				: option.deltaTravelMin < -0.5
 					? `Cela raccourcit même ma route de ${Math.round(-option.deltaTravelMin)} minutes.`
 					: 'Cela ne rallonge pas ma route.';
-		return `Je peux venir le ${when}. ${travel} Avec ma valeur horaire, mes fournitures et la marge que je vise, mon minimum est de ${formatEurShort(floorInUnit ?? result.r.floorCents)} ${unitLabel}.`;
+		return `Je peux venir ${when}. ${travel} Avec ma valeur horaire, mes fournitures et la marge que je vise, mon minimum est de ${formatEurShort(floorInUnit ?? result.r.floorCents)} ${unitLabel}.`;
 	});
 
 	function legLine(l: LegView) {

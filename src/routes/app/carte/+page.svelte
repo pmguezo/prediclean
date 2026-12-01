@@ -110,9 +110,7 @@
 				new td.TerraDrawRenderMode({ modeName: 'static', styles: {} })
 			]
 		});
-		draw.start();
 		(window as unknown as Record<string, unknown>).__pc = { draw, map: m };
-		draw.setMode('static');
 		draw.on('finish', (id: string, ctx: { action: string }) => {
 			if (tool !== 'freehand' && tool !== 'polygon') return;
 			if (ctx?.action && ctx.action !== 'draw') return;
@@ -221,11 +219,33 @@
 		}
 	}
 
+	// Terra Draw only listens to the map while a drawing tool is in use,
+	// so markers stay clickable the rest of the time.
+	let drawOn = false;
+	function drawStart() {
+		if (draw && !drawOn) {
+			draw.start();
+			drawOn = true;
+		}
+	}
+	function drawStop() {
+		if (draw && drawOn) {
+			draw.clear();
+			draw.stop();
+			drawOn = false;
+		}
+	}
 	function startTool(t: Tool) {
 		pending = null;
 		zoneMsg = '';
 		tool = t;
 		if (!draw) return;
+		if (t === 'freehand' || t === 'polygon') drawStart();
+		else drawStop();
+		if (!drawOn) {
+			if ((t === 'radius' || t === 'isochrone') && origins.length === 0 && data.settings.base) origins = [{ label: 'Mon point de départ', lat: data.settings.base.lat, lng: data.settings.base.lng }];
+			return;
+		}
 		draw.clear();
 		if (t === 'freehand') draw.setMode('freehand');
 		else if (t === 'polygon') draw.setMode('polygon');
@@ -236,8 +256,7 @@
 		tool = null;
 		pending = null;
 		editingId = null;
-		draw?.clear();
-		draw?.setMode('static');
+		drawStop();
 		draftLayer?.clearLayers();
 	}
 	function addOrigin() {
@@ -295,6 +314,7 @@
 		tool = 'edit';
 		editingId = t.id;
 		zoneName = t.name;
+		drawStart();
 		const feats = t.geojson.features.map((f, i) => ({ id: crypto.randomUUID(), type: 'Feature', geometry: f.geometry, properties: { mode: 'polygon', i } }));
 		draw.addFeatures(feats);
 		draw.setMode('select');
