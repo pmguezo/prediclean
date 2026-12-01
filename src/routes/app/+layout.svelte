@@ -17,6 +17,7 @@
 		{ href: '/app/prospects', label: 'Prospects' },
 		{ href: '/app/previsions', label: 'Prévisions' },
 		{ href: '/app/import', label: 'Importer un tableau' },
+		{ href: '/app/modeles', label: 'Modèles de message' },
 		{ href: '/app/reglages', label: 'Réglages' }
 	];
 
