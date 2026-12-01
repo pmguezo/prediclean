@@ -498,5 +498,25 @@ CREATE TABLE ai_log (
   error TEXT
 );
 `
+	},
+	{
+		id: 7,
+		name: 'establishment state',
+		sql: `ALTER TABLE pub_etab ADD COLUMN etat TEXT;`
+	},
+	{
+		id: 8,
+		name: 'prospect contact details (entered by the tester, with source)',
+		sql: `ALTER TABLE prospect ADD COLUMN contact_email TEXT;
+ALTER TABLE prospect ADD COLUMN contact_phone TEXT;
+ALTER TABLE prospect ADD COLUMN contact_name TEXT;`
+	},
+	{
+		id: 9,
+		name: 'sender identity for outreach',
+		sql: `ALTER TABLE settings ADD COLUMN sender_name TEXT;
+ALTER TABLE settings ADD COLUMN sender_company TEXT;
+ALTER TABLE settings ADD COLUMN sender_phone TEXT;
+ALTER TABLE settings ADD COLUMN sender_email TEXT;`
 	}
 ];

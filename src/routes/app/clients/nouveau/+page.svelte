@@ -71,7 +71,7 @@
 				addr = null;
 				lat = lng = null;
 				access = '';
-				await goto(`/app/clients/nouveau?client=${j.customerId}`, { invalidateAll: true });
+				await goto(`/app/clients/nouveau?client=${j.customerId}`, { refreshAll: true });
 			} else {
 				await goto(`/app/sites/${j.siteId}`);
 			}

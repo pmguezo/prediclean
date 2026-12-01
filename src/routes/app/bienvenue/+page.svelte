@@ -15,7 +15,7 @@
 	</p>
 	<p class="muted small">La carte s’ouvre sur la {data.settings.regionName} ; vous pourrez changer cette zone dans les réglages.</p>
 </div>
-<SettingsForm settings={data.settings} mode="onboarding" onsaved={() => goto('/app', { invalidateAll: true })} />
+<SettingsForm settings={data.settings} mode="onboarding" onsaved={() => goto('/app', { refreshAll: true })} />
 
 <style>
 	.intro {

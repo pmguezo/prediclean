@@ -28,7 +28,7 @@
 	async function setContext(mode: 'real' | 'demo') {
 		await fetch('/api/context', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mode }) });
 		moreOpen = false;
-		await goto('/app', { invalidateAll: true });
+		await goto('/app', { refreshAll: true });
 	}
 
 	async function logout() {

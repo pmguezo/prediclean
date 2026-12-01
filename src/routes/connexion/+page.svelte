@@ -21,7 +21,7 @@
 			});
 			if (res.ok) {
 				password = '';
-				await goto(data.suite, { invalidateAll: true });
+				await goto(data.suite, { refreshAll: true });
 				return;
 			}
 			if (res.status === 429) message = 'Trop de tentatives. Patientez quelques minutes avant de réessayer.';

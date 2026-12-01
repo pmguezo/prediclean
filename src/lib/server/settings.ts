@@ -33,6 +33,7 @@ export interface Settings {
 	overheadPerHourCents: number;
 	overheadPerVisitCents: number;
 	paidWaiting: boolean;
+	sender: { name: string | null; company: string | null; phone: string | null; email: string | null };
 	updatedAt: string;
 }
 
@@ -63,6 +64,10 @@ interface Row {
 	overhead_per_hour_cents: number;
 	overhead_per_visit_cents: number;
 	paid_waiting: number;
+	sender_name: string | null;
+	sender_company: string | null;
+	sender_phone: string | null;
+	sender_email: string | null;
 	updated_at: string;
 }
 
@@ -100,6 +105,7 @@ export function getSettings(businessId: number): Settings {
 		overheadPerHourCents: r.overhead_per_hour_cents,
 		overheadPerVisitCents: r.overhead_per_visit_cents,
 		paidWaiting: !!r.paid_waiting,
+		sender: { name: r.sender_name, company: r.sender_company, phone: r.sender_phone, email: r.sender_email },
 		updatedAt: r.updated_at
 	};
 }
@@ -125,6 +131,7 @@ export interface SettingsPatch {
 	overheadPerHourCents?: number;
 	overheadPerVisitCents?: number;
 	paidWaiting?: boolean;
+	sender?: { name?: string | null; company?: string | null; phone?: string | null; email?: string | null };
 }
 
 export class ValidationError extends Error {
@@ -227,7 +234,13 @@ const COLS: Record<string, (p: SettingsPatch) => [string, unknown][]> = {
 	defaultSuppliesCents: (p) => [['default_supplies_cents', p.defaultSuppliesCents]],
 	overheadPerHourCents: (p) => [['overhead_per_hour_cents', p.overheadPerHourCents]],
 	overheadPerVisitCents: (p) => [['overhead_per_visit_cents', p.overheadPerVisitCents]],
-	paidWaiting: (p) => [['paid_waiting', p.paidWaiting ? 1 : 0]]
+	paidWaiting: (p) => [['paid_waiting', p.paidWaiting ? 1 : 0]],
+	sender: (p) => [
+		['sender_name', p.sender?.name?.trim().slice(0, 120) || null],
+		['sender_company', p.sender?.company?.trim().slice(0, 120) || null],
+		['sender_phone', p.sender?.phone?.trim().slice(0, 40) || null],
+		['sender_email', p.sender?.email?.trim().slice(0, 200) || null]
+	]
 };
 
 export function updateSettings(businessId: number, patch: SettingsPatch): Settings {

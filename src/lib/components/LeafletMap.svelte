@@ -14,7 +14,7 @@
 		zoom?: number;
 		label?: string;
 		height?: string;
-		onready?: (map: LMap, L: Leaflet) => void | (() => void);
+		onready?: (map: LMap, L: Leaflet) => void | (() => void) | Promise<void>;
 	} = $props();
 
 	let failed = $state(false);
@@ -37,7 +37,9 @@
 				ign.on('tileerror', () => (failed = true));
 				ign.on('tileload', () => (failed = false));
 				map.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>');
-				cleanup = onready?.(map, L);
+				const r = onready?.(map, L);
+				if (r instanceof Promise) r.catch((e) => console.error('[carte] initialisation', e));
+				cleanup = typeof r === 'function' ? r : undefined;
 				// keep size right when the container is revealed (mobile list/map switch)
 				const ro = new ResizeObserver(() => map?.invalidateSize());
 				ro.observe(node);
@@ -47,7 +49,10 @@
 					if (typeof prev === 'function') prev();
 				};
 			})
-			.catch(() => (failed = true));
+			.catch((e) => {
+				console.error('[carte]', e);
+				failed = true;
+			});
 		return () => {
 			cancelled = true;
 			if (typeof cleanup === 'function') cleanup();
