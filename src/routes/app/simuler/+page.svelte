@@ -334,7 +334,7 @@
 						<summary class="small">Autres créneaux possibles ({sim.options.length - 3})</summary>
 						<ul>
 							{#each sim.options.slice(3) as o (o.id)}
-								<li><button class="btn small ghost" onclick={() => (selectedId = o.id)}><span class="cap">{formatDateFr(o.date)}</span> {minutesToHHMM(o.start)} · {formatSignedMinutes(o.deltaTravelMin)} · min. {formatEur(o.floor.floorCents)}</button></li>
+								<li><button class="btn small ghost other" onclick={() => (selectedId = o.id)}><span class="cap">{formatDateFr(o.date)}</span> {minutesToHHMM(o.start)}, entre {o.prevLabel} et {o.nextLabel} · {formatSignedMinutes(o.deltaTravelMin)} · min. {formatEur(o.floor.floorCents)}</button></li>
 							{/each}
 						</ul>
 					</details>

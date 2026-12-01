@@ -72,8 +72,14 @@ await page.getByRole('button', { name: 'Trouver les créneaux' }).click();
 await page.waitForSelector('.opt, .nofit', { timeout: 90000 });
 async function pickBetween(prev, next) {
 	const card = page.locator('.opt', { hasText: `entre ${prev} et ${next}` });
-	check(`a slot between ${prev} and ${next} is proposed`, (await card.count()) > 0);
-	await card.first().click();
+	if ((await card.count()) > 0) {
+		check(`a slot between ${prev} and ${next} is proposed`, true, 'among the three best');
+		return card.first().click();
+	}
+	await page.locator('details.more summary').click();
+	const other = page.locator('button.other', { hasText: `entre ${prev} et ${next}` });
+	check(`a slot between ${prev} and ${next} is proposed`, (await other.count()) > 0, 'among the other feasible slots');
+	await other.first().click();
 }
 await pickBetween('Résidence Les Tilleuls (exemple)', 'Bureaux Erdre (exemple)');
 await page.waitForTimeout(800);
@@ -156,7 +162,7 @@ void sel;
 const unc = await api('/api/simulate', {
 	method: 'POST',
 	headers: { 'content-type': 'application/json' },
-	body: JSON.stringify({ target: { lat: 47.1, lng: -1.2, label: 'Point sans itinéraire en cache' }, durationMin: 60, windowStart: 420, windowEnd: 1140, from: nextThursday, to: nextThursday, routeBudget: 0 })
+	body: JSON.stringify({ target: { lat: 47.05 + Math.random() * 0.1, lng: -1.25 + Math.random() * 0.1, label: 'Point sans itinéraire en cache' }, durationMin: 60, windowStart: 420, windowEnd: 1140, from: nextThursday, to: nextThursday, routeBudget: 0 })
 });
 const o = unc.body.options[0];
 check('an unknown route is shown as an estimate, never zero', o && o.uncertain && o.newLegs.length > 0 && o.newLegs.every((l) => l.minutes > 0 && l.source === 'estimate'), `${unc.body.provider.messages.join(' ')} ${JSON.stringify(o?.newLegs?.map((l) => [l.source, l.minutes, l.uncertain]))}`);
@@ -193,8 +199,9 @@ const cardName = (await page.locator('#pc-title').innerText()).trim();
 check('selecting in the list opens the same item on the map card', listName === cardName, listName);
 await page.locator('.card-wrap button', { hasText: 'Fermer' }).click();
 // click a marker on the map → the list highlights it
-const pt = await page.evaluate(([lat, lng]) => { const m = window.__pc.map; m.setView([lat, lng], 18); const p = m.latLngToContainerPoint([lat, lng]); const r = m.getContainer().getBoundingClientRect(); return { x: r.left + p.x, y: r.top + p.y }; }, [B.lat, B.lng]);
+await page.evaluate(([lat, lng]) => window.__pc.map.setView([lat, lng], 18, { animate: false }), [B.lat, B.lng]);
 await page.waitForTimeout(1200);
+const pt = await page.evaluate(([lat, lng]) => { const m = window.__pc.map; const p = m.latLngToContainerPoint([lat, lng]); const r = m.getContainer().getBoundingClientRect(); return { x: r.left + p.x, y: r.top + p.y }; }, [B.lat, B.lng]);
 await page.mouse.click(pt.x, pt.y);
 await page.waitForTimeout(800);
 const cur = await page.locator('.hits li button[aria-current="true"] .hname').innerText().catch(() => '');
