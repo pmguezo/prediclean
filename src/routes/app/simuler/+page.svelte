@@ -32,6 +32,39 @@
 	let onlyDays = $state<number[]>([]);
 	let rankBy = $state<'cost' | 'driving' | 'time'>('cost');
 	let scenarioId = $state<number | null>(init.preset.scenario);
+	let brief = $state('');
+	let aiProposal = $state.raw<null | { durationMin: number | null; weekdays: number[]; intervalWeeks: number | null; windowStart: number | null; windowEnd: number | null; fixedStart: number | null; notes: string; model: string }>(null);
+	let aiMsg = $state('');
+	let aiBusy = $state(false);
+	async function extract() {
+		aiBusy = true;
+		aiMsg = '';
+		aiProposal = null;
+		try {
+			const res = await fetch('/api/ai/extract', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ brief }) });
+			const j = await res.json();
+			if (!res.ok) aiMsg = j.unavailable ?? j.message ?? 'Assistance indisponible';
+			else aiProposal = j;
+		} catch {
+			aiMsg = 'Assistance indisponible. Remplissez les champs à la main.';
+		} finally {
+			aiBusy = false;
+		}
+	}
+	function applyProposal() {
+		const p = aiProposal;
+		if (!p) return;
+		if (p.durationMin) duration = p.durationMin;
+		if (p.windowStart !== null) windowStart = p.windowStart;
+		if (p.windowEnd !== null) windowEnd = p.windowEnd;
+		if (p.fixedStart !== null) {
+			fixed = true;
+			fixedStart = p.fixedStart;
+		}
+		if (p.weekdays.length) onlyDays = p.weekdays;
+		aiProposal = null;
+		aiMsg = 'Proposition appliquée : vérifiez les champs avant de lancer la recherche.';
+	}
 
 	let loading = $state(false);
 	let error = $state('');
@@ -178,6 +211,30 @@
 			<AddressInput id="sim-addr" label="Adresse du chantier" bind:value={addr} />
 		{/if}
 
+		<details class="ai">
+			<summary class="small">Remplir depuis un descriptif (assistance IA)</summary>
+			<div class="field">
+				<label for="brief">Descriptif du chantier</label>
+				<span class="hint">Ex. « Entretien hall et escaliers, 2 h le mardi matin, accès entre 8 h et 11 h ». N’y mettez ni nom ni coordonnées.</span>
+				<textarea id="brief" rows="3" bind:value={brief}></textarea>
+			</div>
+			<button class="btn small" type="button" onclick={extract} disabled={aiBusy || !brief.trim()}>{aiBusy ? 'Analyse…' : 'Proposer les champs'}</button>
+			{#if aiMsg}<p class="small" role="status">{aiMsg}</p>{/if}
+			{#if aiProposal}
+				<div class="notice small">
+					<p><strong>Proposition à vérifier</strong> ({aiProposal.model})</p>
+					<ul>
+						<li>Durée : {aiProposal.durationMin ?? 'non trouvée'}{aiProposal.durationMin ? ' min' : ''}</li>
+						<li>Jours : {aiProposal.weekdays.map((d) => WEEKDAY_LABELS[d - 1]).join(', ') || 'non trouvés'}</li>
+						<li>Accès : {aiProposal.windowStart !== null ? minutesToHHMM(aiProposal.windowStart) : '?'} – {aiProposal.windowEnd !== null ? minutesToHHMM(aiProposal.windowEnd) : '?'}</li>
+						<li>Heure imposée : {aiProposal.fixedStart !== null ? minutesToHHMM(aiProposal.fixedStart) : 'aucune'}</li>
+						{#if aiProposal.notes}<li>Remarques : {aiProposal.notes}</li>{/if}
+					</ul>
+					<button class="btn small primary" type="button" onclick={applyProposal}>Appliquer</button>
+					<button class="btn small" type="button" onclick={() => (aiProposal = null)}>Ignorer</button>
+				</div>
+			{/if}
+		</details>
 		<div class="grid-2">
 			<div class="field">
 				<label for="dur">Durée sur place</label>
@@ -384,6 +441,12 @@
 	}
 	.wide {
 		width: 100%;
+	}
+	.ai {
+		margin: 0.25rem 0 0.9rem;
+		border: 1px dashed var(--line-strong);
+		border-radius: var(--radius-s);
+		padding: 0.5rem 0.7rem;
 	}
 	.results {
 		display: grid;

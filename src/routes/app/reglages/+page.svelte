@@ -2,6 +2,7 @@
 	import { invalidateAll } from '$app/navigation';
 	import SettingsForm from '#lib/components/SettingsForm.svelte';
 	import MoneyInput from '#lib/components/MoneyInput.svelte';
+	import AiSettings from '#lib/components/AiSettings.svelte';
 	import { formatEur } from '#lib/domain/money.ts';
 	import type { PageProps } from './$types';
 
@@ -115,6 +116,8 @@
 		<button class="btn" type="submit">Ajouter au catalogue</button>
 	</form>
 </section>
+
+<div class="block"><AiSettings /></div>
 
 <section class="panel block">
 	<h2>Historique des hypothèses</h2>

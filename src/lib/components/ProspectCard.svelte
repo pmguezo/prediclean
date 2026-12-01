@@ -60,6 +60,32 @@
 	let draftOpened = $state(false);
 	let recChannel = $state('email');
 	let recOutcome = $state('');
+	let aiBusy = $state(false);
+	let aiMsg = $state('');
+	async function rephrase() {
+		if (!tpl) return;
+		aiBusy = true;
+		aiMsg = '';
+		try {
+			const res = await fetch('/api/ai/email', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ template: { subject: tpl.subject, body: tpl.body }, context: { type: hit.type === 'copro' ? 'copropriété' : 'bureaux', lots: hit.type === 'copro' ? hit.lots : null, day: null, slot: null, price: null } })
+			});
+			const j = await res.json();
+			if (!res.ok) {
+				aiMsg = j.unavailable ?? j.message ?? 'Assistance indisponible';
+				return;
+			}
+			subjectText = fillTemplate(j.subject, values).text;
+			bodyText = fillTemplate(j.body, values).text;
+			aiMsg = `Proposition de ${j.model} : relisez avant d’envoyer.${j.optOutKept ? '' : ' Attention : la phrase de refus a disparu, ajoutez-la.'}${j.unknownPlaceholders.length ? ` Champs inconnus : ${j.unknownPlaceholders.join(', ')}.` : ''}`;
+		} catch {
+			aiMsg = 'Assistance indisponible : votre modèle reste utilisable.';
+		} finally {
+			aiBusy = false;
+		}
+	}
 
 	// load existing annotation details and company figures
 	$effect(() => {
@@ -321,7 +347,9 @@
 					<span class="tag warn">Téléphone inconnu</span>
 				{/if}
 				<button class="btn" onclick={copy}>Copier le texte</button>
+				<button class="btn ghost" onclick={rephrase} disabled={aiBusy}>{aiBusy ? 'Rédaction…' : 'Reformuler (IA)'}</button>
 			</div>
+			{#if aiMsg}<p class="small" role="status">{aiMsg}</p>{/if}
 			{#if draftOpened}
 				<form class="rec" onsubmit={record}>
 					<p class="small"><strong>Le message est-il parti ?</strong> Le statut ne change que si vous enregistrez le contact.</p>

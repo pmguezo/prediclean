@@ -51,6 +51,36 @@
 	let editing = $state<string | null>(null);
 	let editMin = $state(0);
 	let editKm = $state(0);
+	let supNotes = $state('');
+	let supLines = $state<{ name: string; unit: string | null; qtyPerMonth: number | null; unitPriceCents: number | null; assumption: string }[] | null>(null);
+	let supMsg = $state('');
+	let supBusy = $state(false);
+	const supPerVisit = $derived.by(() => {
+		if (!supLines) return null;
+		const known = supLines.filter((l) => l.unitPriceCents !== null && l.qtyPerMonth !== null);
+		const monthly = known.reduce((t, l) => t + (l.qtyPerMonth ?? 0) * (l.unitPriceCents ?? 0), 0);
+		const vpm = frequency === 'once' ? 1 : visitsPerMonth;
+		return { cents: Math.ceil(monthly / Math.max(1, vpm)), unknown: supLines.length - known.length };
+	});
+	async function suggestSupplies() {
+		supBusy = true;
+		supMsg = '';
+		supLines = null;
+		try {
+			const res = await fetch('/api/ai/supplies', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ siteType: 'parties communes ou bureaux', lots: null, durationMin: option.onSiteMin, visitsPerMonth: frequency === 'once' ? 1 : visitsPerMonth, notes: supNotes })
+			});
+			const j = await res.json();
+			if (!res.ok) supMsg = j.unavailable ?? j.message ?? 'Assistance indisponible';
+			else supLines = j.lines;
+		} catch {
+			supMsg = 'Assistance indisponible : saisissez vos fournitures à la main.';
+		} finally {
+			supBusy = false;
+		}
+	}
 
 	const perKm = $derived(Number(perKmText.replace(',', '.')) * 100);
 	const result = $derived.by(() => {
@@ -369,6 +399,32 @@
 		</div>
 		<label class="check"><input type="checkbox" bind:checked={paidWaiting} /> Compter l’attente créée comme du temps de travail</label>
 		<p class="small muted">Ces changements valent pour ce devis seulement. Pour les garder, modifiez vos réglages.</p>
+	</details>
+
+	<details class="assume">
+		<summary>Estimer les fournitures avec mon catalogue (assistance IA)</summary>
+		<div class="field"><label for="q-supn">Précisions (surfaces, sols, sanitaires…)</label><input id="q-supn" type="text" bind:value={supNotes} /></div>
+		<button class="btn small" onclick={suggestSupplies} disabled={supBusy}>{supBusy ? 'Estimation…' : 'Proposer des quantités'}</button>
+		{#if supMsg}<p class="small" role="status">{supMsg}</p>{/if}
+		{#if supLines}
+			<table class="data small">
+				<thead><tr><th>Produit</th><th class="r">Qté / mois</th><th class="r">Prix unitaire</th><th>Hypothèse</th></tr></thead>
+				<tbody>
+					{#each supLines as l, i (i)}
+						<tr>
+							<td>{l.name}{l.unit ? ` (${l.unit})` : ''}</td>
+							<td class="r"><input type="number" min="0" step="0.1" bind:value={l.qtyPerMonth} style="width:5rem" aria-label="Quantité par mois" /></td>
+							<td class="r num">{l.unitPriceCents !== null ? formatEur(l.unitPriceCents) : 'inconnu'}</td>
+							<td>{l.assumption}</td>
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+			{#if supPerVisit}
+				<p class="small">Soit {formatEur(supPerVisit.cents)} par passage avec les prix connus.{#if supPerVisit.unknown} {supPerVisit.unknown} produit(s) sans prix dans votre catalogue ne sont pas comptés : complétez le catalogue ou ajoutez-les à la main.{/if}</p>
+				<button class="btn small primary" onclick={() => (supplies = supPerVisit!.cents)}>Utiliser ce montant</button>
+			{/if}
+		{/if}
 	</details>
 
 	<h3>Votre prix</h3>
