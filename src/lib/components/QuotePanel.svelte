@@ -39,6 +39,7 @@
 	let price = $state<number | null>(null);
 	let frequency = $state<'weekly' | 'once'>('weekly');
 	let intervalWeeks = $state(1);
+	let untilDate = $state('');
 	let horizon = $state(8);
 	let recurring = $state<RecurringCheck | null>(null);
 	let recurringLoading = $state(false);
@@ -231,7 +232,7 @@
 			contract: {
 				recurrence: frequency === 'once' ? { kind: 'once', date: option.date } : { kind: 'weekly', weekdays: [option.weekday], intervalWeeks },
 				start_date: option.date,
-				end_date: frequency === 'once' ? option.date : null,
+				end_date: frequency === 'once' ? option.date : untilDate || null,
 				duration_min: option.onSiteMin,
 				window_start: request.windowStart,
 				window_end: request.windowEnd,
@@ -444,6 +445,10 @@
 			</select>
 		</div>
 		{#if frequency === 'weekly'}
+			<div class="field">
+				<label for="q-until">Jusqu’au (facultatif)</label>
+				<input id="q-until" type="date" min={option.date} bind:value={untilDate} />
+			</div>
 			<div class="field">
 				<label for="q-iv">Toutes les</label>
 				<div class="unit-input"><input id="q-iv" type="number" min="1" max="8" bind:value={intervalWeeks} /><span class="unit">semaine(s)</span></div>

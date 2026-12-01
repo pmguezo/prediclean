@@ -186,7 +186,7 @@ export function visitStop(p: PlannedVisit): Stop | null {
 		locked: locked || c.fixed_start !== null,
 		status: p.isScenario || c.status === 'proposed' ? 'proposed' : 'confirmed',
 		plannedStart: p.visit?.planned_start ?? fixed ?? c.preferred_start ?? null,
-		meta: { contractId: c.id, siteId: c.site_id, date: p.date, visitId: p.visit?.id ?? null, customer: c.customer_name, explicitOrder: p.visit?.planned_start !== null && p.visit?.planned_start !== undefined }
+		meta: { contractId: c.id, siteId: c.site_id, date: p.date, visitId: p.visit?.id ?? null, customer: c.customer_name, explicitOrder: (p.visit?.planned_start ?? null) !== null || c.preferred_start !== null }
 	};
 }
 
