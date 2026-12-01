@@ -1,0 +1,18 @@
+[Unit]
+Description=Prediclean — pilot preview
+After=network.target
+
+[Service]
+WorkingDirectory=/home/ubuntu/prediclean-preview
+ExecStart=/usr/local/bin/node --env-file=/home/ubuntu/prediclean-preview/.env build
+Environment=NODE_ENV=production PORT=3400 HOST=127.0.0.1 PROTOCOL_HEADER=x-forwarded-proto HOST_HEADER=x-forwarded-host ADDRESS_HEADER=x-forwarded-for XFF_DEPTH=1 BODY_SIZE_LIMIT=8M
+Restart=always
+RestartSec=3
+User=ubuntu
+# hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target

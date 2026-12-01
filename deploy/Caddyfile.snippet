@@ -1,0 +1,8 @@
+
+# Prediclean — pilot preview (app handles its own login; noindex).
+prediclean.51-38-82-232.sslip.io {
+	encode zstd gzip
+	header X-Robots-Tag "noindex, nofollow"
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy 127.0.0.1:3400
+}

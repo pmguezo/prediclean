@@ -1,0 +1,522 @@
+// Ordered, append-only SQL migrations. Never edit a shipped migration: add a new one.
+export const migrations: { id: number; name: string; sql: string }[] = [
+	{
+		id: 1,
+		name: 'auth (Better Auth core tables)',
+		sql: `
+CREATE TABLE IF NOT EXISTS "user" (
+  "id" TEXT PRIMARY KEY NOT NULL,
+  "name" TEXT NOT NULL,
+  "email" TEXT NOT NULL UNIQUE,
+  "emailVerified" INTEGER NOT NULL DEFAULT 0,
+  "image" TEXT,
+  "createdAt" DATE NOT NULL,
+  "updatedAt" DATE NOT NULL
+);
+CREATE TABLE IF NOT EXISTS "session" (
+  "id" TEXT PRIMARY KEY NOT NULL,
+  "expiresAt" DATE NOT NULL,
+  "token" TEXT NOT NULL UNIQUE,
+  "createdAt" DATE NOT NULL,
+  "updatedAt" DATE NOT NULL,
+  "ipAddress" TEXT,
+  "userAgent" TEXT,
+  "userId" TEXT NOT NULL REFERENCES "user" ("id") ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS "session_userId_idx" ON "session" ("userId");
+CREATE TABLE IF NOT EXISTS "account" (
+  "id" TEXT PRIMARY KEY NOT NULL,
+  "accountId" TEXT NOT NULL,
+  "providerId" TEXT NOT NULL,
+  "userId" TEXT NOT NULL REFERENCES "user" ("id") ON DELETE CASCADE,
+  "accessToken" TEXT,
+  "refreshToken" TEXT,
+  "idToken" TEXT,
+  "accessTokenExpiresAt" DATE,
+  "refreshTokenExpiresAt" DATE,
+  "scope" TEXT,
+  "password" TEXT,
+  "createdAt" DATE NOT NULL,
+  "updatedAt" DATE NOT NULL
+);
+CREATE INDEX IF NOT EXISTS "account_userId_idx" ON "account" ("userId");
+CREATE TABLE IF NOT EXISTS "verification" (
+  "id" TEXT PRIMARY KEY NOT NULL,
+  "identifier" TEXT NOT NULL,
+  "value" TEXT NOT NULL,
+  "expiresAt" DATE NOT NULL,
+  "createdAt" DATE NOT NULL,
+  "updatedAt" DATE NOT NULL
+);
+CREATE INDEX IF NOT EXISTS "verification_identifier_idx" ON "verification" ("identifier");
+CREATE TABLE IF NOT EXISTS "rateLimit" (
+  "id" TEXT PRIMARY KEY NOT NULL,
+  "key" TEXT NOT NULL UNIQUE,
+  "count" INTEGER NOT NULL,
+  "lastRequest" INTEGER NOT NULL
+);
+`
+	},
+	{
+		id: 2,
+		name: 'business, workers, settings',
+		sql: `
+-- A business (workspace). The tester has one real workspace and one demo workspace.
+CREATE TABLE business (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  is_demo INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE membership (
+  user_id TEXT NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
+  business_id INTEGER NOT NULL REFERENCES business(id) ON DELETE CASCADE,
+  role TEXT NOT NULL DEFAULT 'owner',
+  PRIMARY KEY (user_id, business_id)
+);
+-- A worker does the visits. Solo release: one worker, the owner.
+CREATE TABLE worker (
+  id INTEGER PRIMARY KEY,
+  business_id INTEGER NOT NULL REFERENCES business(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  user_id TEXT REFERENCES "user"(id) ON DELETE SET NULL,
+  is_owner INTEGER NOT NULL DEFAULT 1,
+  active INTEGER NOT NULL DEFAULT 1,
+  color TEXT NOT NULL DEFAULT '#1f6f5c'
+);
+CREATE INDEX worker_business ON worker(business_id);
+
+-- Current assumptions of a business (one row). Every accepted quote stores a frozen copy.
+CREATE TABLE settings (
+  business_id INTEGER PRIMARY KEY REFERENCES business(id) ON DELETE CASCADE,
+  onboarded INTEGER NOT NULL DEFAULT 0,
+  region_name TEXT NOT NULL DEFAULT 'Loire-Atlantique',
+  region_lat REAL NOT NULL DEFAULT 47.2184,
+  region_lng REAL NOT NULL DEFAULT -1.5536,
+  region_zoom INTEGER NOT NULL DEFAULT 10,
+  region_dep TEXT NOT NULL DEFAULT '44',
+  base_label TEXT,
+  base_lat REAL,
+  base_lng REAL,
+  end_label TEXT,
+  end_lat REAL,
+  end_lng REAL,
+  working_days TEXT NOT NULL DEFAULT '[1,2,3,4,5]',
+  day_start INTEGER NOT NULL DEFAULT 420,
+  day_end INTEGER NOT NULL DEFAULT 1110,
+  breaks TEXT NOT NULL DEFAULT '[{"label":"Déjeuner","start":720,"end":840,"duration":45}]',
+  buffer_min INTEGER NOT NULL DEFAULT 5,
+  hourly_value_cents INTEGER NOT NULL DEFAULT 2400,
+  vehicle_components TEXT NOT NULL DEFAULT '{"fuelPerKmCents":12,"maintenancePerKmCents":6,"tyresPerKmCents":2,"depreciationPerKmCents":12,"insurancePerKmCents":5,"otherPerKmCents":3}',
+  vehicle_cost_per_km_cents REAL NOT NULL DEFAULT 40,
+  target_margin_bp INTEGER NOT NULL DEFAULT 2000,
+  default_supplies_cents INTEGER NOT NULL DEFAULT 600,
+  overhead_per_hour_cents INTEGER NOT NULL DEFAULT 0,
+  overhead_per_visit_cents INTEGER NOT NULL DEFAULT 0,
+  paid_waiting INTEGER NOT NULL DEFAULT 0,
+  visits_horizon_weeks INTEGER NOT NULL DEFAULT 8,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+-- Audit trail of assumption changes.
+CREATE TABLE assumption_log (
+  id INTEGER PRIMARY KEY,
+  business_id INTEGER NOT NULL REFERENCES business(id) ON DELETE CASCADE,
+  changed_at TEXT NOT NULL DEFAULT (datetime('now')),
+  field TEXT NOT NULL,
+  old_value TEXT,
+  new_value TEXT
+);
+-- Days off: holidays, closures.
+CREATE TABLE unavailability (
+  id INTEGER PRIMARY KEY,
+  business_id INTEGER NOT NULL REFERENCES business(id) ON DELETE CASCADE,
+  worker_id INTEGER REFERENCES worker(id) ON DELETE CASCADE,
+  start_date TEXT NOT NULL,
+  end_date TEXT NOT NULL,
+  label TEXT NOT NULL DEFAULT 'Congés'
+);
+CREATE INDEX unavail_business ON unavailability(business_id, start_date);
+`
+	},
+	{
+		id: 3,
+		name: 'customers, sites, contracts, visits',
+		sql: `
+-- Buyer (donneur d'ordre): syndic, company, etc. Adresse du décideur.
+CREATE TABLE customer (
+  id INTEGER PRIMARY KEY,
+  business_id INTEGER NOT NULL REFERENCES business(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'syndic',
+  siren TEXT,
+  siret TEXT,
+  address TEXT,
+  lat REAL,
+  lng REAL,
+  email TEXT,
+  phone TEXT,
+  contact_name TEXT,
+  notes TEXT,
+  do_not_contact INTEGER NOT NULL DEFAULT 0,
+  source TEXT NOT NULL DEFAULT 'manuel',
+  archived_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX customer_business ON customer(business_id);
+-- Lieu d'intervention.
+CREATE TABLE site (
+  id INTEGER PRIMARY KEY,
+  business_id INTEGER NOT NULL REFERENCES business(id) ON DELETE CASCADE,
+  customer_id INTEGER REFERENCES customer(id) ON DELETE SET NULL,
+  name TEXT NOT NULL,
+  address TEXT NOT NULL,
+  lat REAL,
+  lng REAL,
+  geocode_status TEXT NOT NULL DEFAULT 'pending', -- ok | ambiguous | manual | failed | pending
+  geocode_score REAL,
+  geocode_label TEXT,
+  access_notes TEXT,
+  source TEXT NOT NULL DEFAULT 'manuel',
+  source_ref TEXT,
+  archived_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX site_business ON site(business_id);
+CREATE UNIQUE INDEX site_source_ref ON site(business_id, source, source_ref) WHERE source_ref IS NOT NULL;
+
+-- What-if scenarios built on top of the confirmed baseline.
+CREATE TABLE scenario (
+  id INTEGER PRIMARY KEY,
+  business_id INTEGER NOT NULL REFERENCES business(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  notes TEXT,
+  status TEXT NOT NULL DEFAULT 'draft', -- draft | accepted | discarded
+  accepted_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- A recurring or one-off service agreement for a site.
+-- scenario_id NULL + status confirmed = baseline.
+CREATE TABLE contract (
+  id INTEGER PRIMARY KEY,
+  business_id INTEGER NOT NULL REFERENCES business(id) ON DELETE CASCADE,
+  site_id INTEGER NOT NULL REFERENCES site(id) ON DELETE CASCADE,
+  worker_id INTEGER REFERENCES worker(id) ON DELETE SET NULL,
+  scenario_id INTEGER REFERENCES scenario(id) ON DELETE CASCADE,
+  status TEXT NOT NULL DEFAULT 'confirmed', -- confirmed | proposed | ended
+  label TEXT,
+  recurrence TEXT NOT NULL,
+  start_date TEXT NOT NULL,
+  end_date TEXT,
+  duration_min INTEGER NOT NULL,
+  window_start INTEGER NOT NULL DEFAULT 360,
+  window_end INTEGER NOT NULL DEFAULT 1260,
+  fixed_start INTEGER,
+  preferred_start INTEGER,
+  billing_mode TEXT NOT NULL DEFAULT 'per_visit',
+  price_cents INTEGER NOT NULL DEFAULT 0,
+  supplies_cents INTEGER,
+  parking_cents INTEGER NOT NULL DEFAULT 0,
+  other_cents INTEGER NOT NULL DEFAULT 0,
+  quote_id INTEGER,
+  promoted_from INTEGER UNIQUE REFERENCES contract(id) ON DELETE SET NULL,
+  archived_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX contract_business ON contract(business_id, scenario_id);
+-- Scenario removes a baseline contract (from a date).
+CREATE TABLE scenario_removal (
+  scenario_id INTEGER NOT NULL REFERENCES scenario(id) ON DELETE CASCADE,
+  contract_id INTEGER NOT NULL REFERENCES contract(id) ON DELETE CASCADE,
+  from_date TEXT,
+  PRIMARY KEY (scenario_id, contract_id)
+);
+-- Single-date exceptions.
+CREATE TABLE contract_exception (
+  id INTEGER PRIMARY KEY,
+  contract_id INTEGER NOT NULL REFERENCES contract(id) ON DELETE CASCADE,
+  date TEXT NOT NULL,
+  kind TEXT NOT NULL, -- skip | move
+  new_date TEXT,
+  new_start INTEGER,
+  note TEXT,
+  UNIQUE (contract_id, date)
+);
+-- Persisted state of one generated visit: planned time, lock, completion and actuals.
+CREATE TABLE visit (
+  id INTEGER PRIMARY KEY,
+  business_id INTEGER NOT NULL REFERENCES business(id) ON DELETE CASCADE,
+  contract_id INTEGER NOT NULL REFERENCES contract(id) ON DELETE CASCADE,
+  date TEXT NOT NULL,
+  planned_start INTEGER,
+  locked INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'planned', -- planned | completed | cancelled
+  est_minutes INTEGER,
+  est_travel_min REAL,
+  est_meters REAL,
+  est_supplies_cents INTEGER,
+  est_revenue_cents INTEGER,
+  actual_minutes INTEGER,
+  actual_travel_min INTEGER,
+  actual_meters INTEGER,
+  actual_supplies_cents INTEGER,
+  actual_other_cents INTEGER,
+  actual_revenue_cents INTEGER,
+  note TEXT,
+  completed_at TEXT,
+  UNIQUE (contract_id, date)
+);
+CREATE INDEX visit_business_date ON visit(business_id, date);
+`
+	},
+	{
+		id: 4,
+		name: 'routing cache, quotes, catalogue, templates',
+		sql: `
+CREATE TABLE route_cache (
+  from_key TEXT NOT NULL,
+  to_key TEXT NOT NULL,
+  from_lat REAL NOT NULL, from_lng REAL NOT NULL,
+  to_lat REAL NOT NULL, to_lng REAL NOT NULL,
+  minutes REAL,
+  meters REAL,
+  source TEXT NOT NULL,       -- ign
+  status TEXT NOT NULL,       -- ok | error | timeout
+  error TEXT,
+  fetched_at TEXT NOT NULL DEFAULT (datetime('now')),
+  attempts INTEGER NOT NULL DEFAULT 1,
+  PRIMARY KEY (from_key, to_key)
+);
+-- Owner corrections to a travel assumption (direction-specific).
+CREATE TABLE travel_override (
+  business_id INTEGER NOT NULL REFERENCES business(id) ON DELETE CASCADE,
+  from_key TEXT NOT NULL,
+  to_key TEXT NOT NULL,
+  minutes REAL NOT NULL,
+  meters REAL NOT NULL,
+  note TEXT,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (business_id, from_key, to_key)
+);
+CREATE TABLE geocode_cache (
+  query TEXT PRIMARY KEY,
+  result TEXT NOT NULL,
+  fetched_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE quote (
+  id INTEGER PRIMARY KEY,
+  business_id INTEGER NOT NULL REFERENCES business(id) ON DELETE CASCADE,
+  site_id INTEGER REFERENCES site(id) ON DELETE SET NULL,
+  contract_id INTEGER REFERENCES contract(id) ON DELETE SET NULL,
+  scenario_id INTEGER REFERENCES scenario(id) ON DELETE SET NULL,
+  title TEXT NOT NULL,
+  assumptions TEXT NOT NULL,   -- frozen copy of settings used
+  inputs TEXT NOT NULL,        -- increments, route legs with source/age
+  result TEXT NOT NULL,        -- cost lines, floor
+  billing_mode TEXT NOT NULL,
+  price_cents INTEGER,
+  floor_cents INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'draft', -- draft | accepted
+  accepted_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE catalog_item (
+  id INTEGER PRIMARY KEY,
+  business_id INTEGER NOT NULL REFERENCES business(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  unit TEXT NOT NULL DEFAULT 'unité',
+  unit_price_cents INTEGER,
+  notes TEXT,
+  price_date TEXT
+);
+CREATE TABLE email_template (
+  id INTEGER PRIMARY KEY,
+  business_id INTEGER NOT NULL REFERENCES business(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  body TEXT NOT NULL
+);
+CREATE TABLE app_secret (
+  business_id INTEGER NOT NULL REFERENCES business(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  value_enc TEXT NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (business_id, name)
+);
+`
+	},
+	{
+		id: 5,
+		name: 'public data index and prospecting',
+		sql: `
+-- Source datasets and their dates.
+CREATE TABLE source_meta (
+  source TEXT PRIMARY KEY,           -- rnic | sirene | recherche_entreprises
+  label TEXT NOT NULL,
+  source_date TEXT,                  -- date of the published file
+  imported_at TEXT,
+  rows INTEGER,
+  url TEXT,
+  licence TEXT,
+  scope TEXT,
+  mapping_version TEXT
+);
+-- Copropriétés from RNIC (one row per immatriculation number).
+CREATE TABLE pub_copro (
+  id INTEGER PRIMARY KEY,
+  rnic_id TEXT NOT NULL UNIQUE,
+  name TEXT,
+  address TEXT,
+  postcode TEXT,
+  city TEXT,
+  commune TEXT,
+  lat REAL,
+  lng REAL,
+  syndic_type TEXT,
+  syndic_name TEXT,
+  syndic_siret TEXT,
+  syndic_city TEXT,
+  mandate TEXT,
+  mandate_end TEXT,
+  lots_total INTEGER,
+  lots_main INTEGER,
+  lots_housing INTEGER,
+  lots_parking INTEGER,
+  construction TEXT,
+  last_update TEXT,
+  source_date TEXT NOT NULL,
+  seen_at TEXT NOT NULL
+);
+CREATE INDEX pub_copro_syndic ON pub_copro(syndic_siret);
+CREATE VIRTUAL TABLE pub_copro_rtree USING rtree(id, min_lng, max_lng, min_lat, max_lat);
+
+-- SIRENE establishments (regional + linked syndics anywhere).
+CREATE TABLE pub_etab (
+  id INTEGER PRIMARY KEY,
+  siret TEXT NOT NULL UNIQUE,
+  siren TEXT NOT NULL,
+  name TEXT,
+  brand TEXT,
+  naf TEXT,
+  category TEXT,              -- syndic | centre_affaires | bureaux | autre
+  employees_band TEXT,
+  employees_year INTEGER,
+  is_hq INTEGER,
+  address TEXT,
+  postcode TEXT,
+  city TEXT,
+  commune TEXT,
+  lat REAL,
+  lng REAL,
+  geo_precision TEXT,
+  diffusion TEXT,             -- O | P
+  legal_form TEXT,
+  created_on TEXT,
+  in_region INTEGER NOT NULL DEFAULT 1,
+  source_date TEXT NOT NULL,
+  seen_at TEXT NOT NULL
+);
+CREATE INDEX pub_etab_siren ON pub_etab(siren);
+CREATE INDEX pub_etab_category ON pub_etab(category);
+CREATE VIRTUAL TABLE pub_etab_rtree USING rtree(id, min_lng, max_lng, min_lat, max_lat);
+
+-- Cached company details from the enterprise search API (finances, contacts when published).
+CREATE TABLE pub_company (
+  siren TEXT PRIMARY KEY,
+  data TEXT NOT NULL,
+  fetched_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- Tester annotations survive data refreshes: keyed by stable source ids.
+CREATE TABLE prospect (
+  id INTEGER PRIMARY KEY,
+  business_id INTEGER NOT NULL REFERENCES business(id) ON DELETE CASCADE,
+  source TEXT NOT NULL,            -- rnic | sirene | manuel
+  source_id TEXT NOT NULL,         -- rnic number / siret
+  title TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'nouveau', -- nouveau | a_contacter | contacte | interesse | refus | client | ecarte
+  note TEXT,
+  objections TEXT,
+  contact_source TEXT,
+  do_not_contact INTEGER NOT NULL DEFAULT 0,
+  qualification TEXT,              -- manual category override for offices
+  buyer_siret TEXT,                -- resolved buyer when known
+  buyer_status TEXT NOT NULL DEFAULT 'unresolved', -- resolved | unresolved | none
+  site_id INTEGER REFERENCES site(id) ON DELETE SET NULL,
+  last_contact_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (business_id, source, source_id)
+);
+CREATE TABLE contact_log (
+  id INTEGER PRIMARY KEY,
+  business_id INTEGER NOT NULL REFERENCES business(id) ON DELETE CASCADE,
+  prospect_id INTEGER NOT NULL REFERENCES prospect(id) ON DELETE CASCADE,
+  at TEXT NOT NULL DEFAULT (datetime('now')),
+  channel TEXT NOT NULL,           -- email | tel | courrier | visite | autre
+  outcome TEXT,
+  note TEXT
+);
+CREATE TABLE territory (
+  id INTEGER PRIMARY KEY,
+  business_id INTEGER NOT NULL REFERENCES business(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  kind TEXT NOT NULL,              -- polygon | radius | isochrone
+  geojson TEXT NOT NULL,           -- FeatureCollection of polygons (radius stored as center+km too)
+  params TEXT NOT NULL DEFAULT '{}',
+  color TEXT NOT NULL DEFAULT '#2b6cb0',
+  active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE isochrone_cache (
+  key TEXT PRIMARY KEY,            -- lat,lng,minutes
+  geojson TEXT NOT NULL,
+  fetched_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+`
+	},
+	{
+		id: 6,
+		name: 'route queue and AI usage',
+		sql: `
+CREATE TABLE route_queue (
+  from_key TEXT NOT NULL,
+  to_key TEXT NOT NULL,
+  from_lat REAL NOT NULL, from_lng REAL NOT NULL,
+  to_lat REAL NOT NULL, to_lng REAL NOT NULL,
+  queued_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (from_key, to_key)
+);
+CREATE TABLE ai_log (
+  id INTEGER PRIMARY KEY,
+  business_id INTEGER NOT NULL REFERENCES business(id) ON DELETE CASCADE,
+  at TEXT NOT NULL DEFAULT (datetime('now')),
+  action TEXT NOT NULL,
+  model TEXT,
+  ok INTEGER NOT NULL,
+  error TEXT
+);
+`
+	},
+	{
+		id: 7,
+		name: 'establishment state',
+		sql: `ALTER TABLE pub_etab ADD COLUMN etat TEXT;`
+	},
+	{
+		id: 8,
+		name: 'prospect contact details (entered by the tester, with source)',
+		sql: `ALTER TABLE prospect ADD COLUMN contact_email TEXT;
+ALTER TABLE prospect ADD COLUMN contact_phone TEXT;
+ALTER TABLE prospect ADD COLUMN contact_name TEXT;`
+	},
+	{
+		id: 9,
+		name: 'sender identity for outreach',
+		sql: `ALTER TABLE settings ADD COLUMN sender_name TEXT;
+ALTER TABLE settings ADD COLUMN sender_company TEXT;
+ALTER TABLE settings ADD COLUMN sender_phone TEXT;
+ALTER TABLE settings ADD COLUMN sender_email TEXT;`
+	}
+];

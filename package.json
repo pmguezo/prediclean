@@ -19,6 +19,7 @@
 		"test:e2e": "playwright install && playwright test"
 	},
 	"devDependencies": {
+		"@axe-core/playwright": "^4.14.1",
 		"@playwright/test": "^1.65.1",
 		"@sveltejs/adapter-node": "^6.0.2",
 		"@sveltejs/kit": "^3.2.0",
@@ -37,6 +38,7 @@
 	"dependencies": {
 		"@duckdb/node-api": "^2.0.1-r.1",
 		"@event-calendar/core": "^5.22.0",
+		"@fontsource-variable/atkinson-hyperlegible-next": "^5.3.0",
 		"better-auth": "^1.7.29",
 		"better-sqlite3": "^13.2.0",
 		"leaflet": "^1.9.4",

@@ -1,0 +1,63 @@
+import type { Handle } from '@sveltejs/kit/hooks';
+import { error, redirect } from '@sveltejs/kit';
+import { building } from '$app/env';
+import { ALLOWED_AUTH_PATHS, getAuth } from '#lib/server/auth.ts';
+import { userBusinesses } from '#lib/server/workspace.ts';
+import { startBackgroundJobs } from '#lib/server/jobs.ts';
+
+if (!building) startBackgroundJobs();
+
+const PUBLIC_API = new Set(['/api/health']);
+
+export const handle: Handle = async ({ event, resolve }) => {
+	const { pathname } = event.url;
+	event.locals.user = null;
+	event.locals.sessionId = null;
+	event.locals.businessId = null;
+	event.locals.realBusinessId = null;
+	event.locals.demoBusinessId = null;
+	event.locals.isDemo = false;
+
+	if (pathname.startsWith('/api/auth/')) {
+		const sub = pathname.slice('/api/auth'.length);
+		// Only sign-in, sign-out and session lookup exist. No sign-up, invite, reset or OAuth route.
+		if (!ALLOWED_AUTH_PATHS.has(sub)) {
+			return new Response(JSON.stringify({ message: 'Not found' }), { status: 404, headers: { 'content-type': 'application/json' } });
+		}
+		return getAuth().handler(event.request);
+	}
+
+	if (!building) {
+		const session = await getAuth().api.getSession({ headers: event.request.headers });
+		if (session) {
+			event.locals.user = { id: session.user.id, email: session.user.email, name: session.user.name };
+			event.locals.sessionId = session.session.id;
+			const businesses = userBusinesses(session.user.id);
+			const real = businesses.find((b) => !b.is_demo);
+			const demo = businesses.find((b) => b.is_demo);
+			event.locals.realBusinessId = real?.id ?? null;
+			event.locals.demoBusinessId = demo?.id ?? null;
+			const wantDemo = event.cookies.get('prediclean_ctx') === 'demo' && !!demo;
+			event.locals.businessId = wantDemo ? demo!.id : (real?.id ?? null);
+			event.locals.isDemo = wantDemo;
+		}
+	}
+
+	const isPrivatePage = pathname === '/app' || pathname.startsWith('/app/');
+	const isPrivateApi = pathname.startsWith('/api/') && !PUBLIC_API.has(pathname);
+	if ((isPrivatePage || isPrivateApi) && (!event.locals.user || !event.locals.businessId)) {
+		if (isPrivateApi) error(401, 'Connexion requise');
+		redirect(303, `/connexion?suite=${encodeURIComponent(pathname + event.url.search)}`);
+	}
+
+	const response = await resolve(event);
+	response.headers.set('X-Content-Type-Options', 'nosniff');
+	response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+	response.headers.set('X-Frame-Options', 'DENY');
+	response.headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self)');
+	if (isPrivatePage || isPrivateApi) {
+		response.headers.set('Cache-Control', 'private, no-store');
+		response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+	}
+	return response;
+};

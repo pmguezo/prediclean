@@ -464,3 +464,32 @@ export function sortStops(stops: Stop[]): Stop[] {
 		return ta - tb || a.id.localeCompare(b.id);
 	});
 }
+
+/**
+ * Deterministic day order: fixed/locked visits, breaks and visits the owner
+ * placed explicitly keep their time order; every other flexible visit is
+ * inserted where it is feasible and adds the least driving (cheapest insertion),
+ * taken in order of access-window opening.
+ */
+export function orderDay(input: DayInput, travel: TravelFn): Stop[] {
+	const isAnchored = (s: Stop) =>
+		s.kind === 'break' || (s.fixedStart !== null && s.fixedStart !== undefined) || s.meta?.explicitOrder === true;
+	let order = sortStops(input.stops.filter(isAnchored));
+	const flexible = input.stops
+		.filter((s) => !isAnchored(s))
+		.sort((a, b) => a.windowStart - b.windowStart || (a.plannedStart ?? 0) - (b.plannedStart ?? 0) || a.id.localeCompare(b.id));
+	for (const f of flexible) {
+		let best: { order: Stop[]; key: [number, number, number] } | null = null;
+		for (let pos = 0; pos <= order.length; pos++) {
+			const cand = [...order.slice(0, pos), f, ...order.slice(pos)];
+			const sched = simulateDay({ ...input, stops: cand }, travel);
+			const violation = sched.conflicts.filter((c) => c.kind !== 'day_off').reduce((s, c) => s + c.excessMin, 0);
+			const key: [number, number, number] = [violation, sched.travelMin, sched.committedMin];
+			if (!best || key[0] < best.key[0] || (key[0] === best.key[0] && (key[1] < best.key[1] - 1e-9 || (Math.abs(key[1] - best.key[1]) < 1e-9 && key[2] < best.key[2])))) {
+				best = { order: cand, key };
+			}
+		}
+		order = best!.order;
+	}
+	return order;
+}

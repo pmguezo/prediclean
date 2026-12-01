@@ -13,6 +13,9 @@ export default defineConfig({
 			adapter: adapter()
 		})
 	],
+	optimizeDeps: {
+		include: ['leaflet', 'terra-draw', 'terra-draw-leaflet-adapter', '@event-calendar/core']
+	},
 	test: {
 		expect: { requireAssertions: true },
 		projects: [
