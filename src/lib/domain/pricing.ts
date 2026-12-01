@@ -58,11 +58,10 @@ export interface PriceFloorResult {
 }
 
 export class PricingError extends Error {
-	constructor(
-		message: string,
-		public field: string
-	) {
+	field: string;
+	constructor(message: string, field: string) {
 		super(message);
+		this.field = field;
 	}
 }
 

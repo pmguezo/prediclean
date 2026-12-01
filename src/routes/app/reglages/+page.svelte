@@ -1,0 +1,153 @@
+<script lang="ts">
+	import { invalidateAll } from '$app/navigation';
+	import SettingsForm from '#lib/components/SettingsForm.svelte';
+	import MoneyInput from '#lib/components/MoneyInput.svelte';
+	import { formatEur } from '#lib/domain/money.ts';
+	import type { PageProps } from './$types';
+
+	let { data }: PageProps = $props();
+
+	let offStart = $state('');
+	let offEnd = $state('');
+	let offLabel = $state('Congés');
+	let newItem = $state({ name: '', unit: 'unité', price: null as number | null });
+
+	const FIELD_LABELS: Record<string, string> = {
+		hourlyValueCents: 'Valeur de l’heure',
+		vehicleComponents: 'Coût véhicule',
+		targetMarginBp: 'Marge cible',
+		defaultSuppliesCents: 'Fournitures par défaut',
+		base: 'Adresse de départ',
+		end: 'Adresse de fin',
+		workingDays: 'Jours travaillés',
+		dayStart: 'Début de journée',
+		dayEnd: 'Fin de journée',
+		breaks: 'Pauses',
+		bufferMin: 'Marge entre chantiers',
+		overheadPerHourCents: 'Frais généraux / heure',
+		overheadPerVisitCents: 'Frais généraux / passage',
+		paidWaiting: 'Attente payée',
+		onboarded: 'Premier réglage',
+		regionName: 'Zone de la carte'
+	};
+
+	async function addOff(e: SubmitEvent) {
+		e.preventDefault();
+		await fetch('/api/unavailability', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ start_date: offStart, end_date: offEnd || offStart, label: offLabel }) });
+		offStart = offEnd = '';
+		await invalidateAll();
+	}
+	async function delOff(id: number) {
+		await fetch(`/api/unavailability?id=${id}`, { method: 'DELETE' });
+		await invalidateAll();
+	}
+	async function addItem(e: SubmitEvent) {
+		e.preventDefault();
+		await fetch('/api/catalog', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: newItem.name, unit: newItem.unit, unit_price_cents: newItem.price }) });
+		newItem = { name: '', unit: 'unité', price: null };
+		await invalidateAll();
+	}
+	async function delItem(id: number) {
+		await fetch(`/api/catalog?id=${id}`, { method: 'DELETE' });
+		await invalidateAll();
+	}
+	function short(v: string) {
+		try {
+			const x = JSON.parse(v);
+			if (typeof x === 'object' && x && 'label' in x) return x.label;
+			return typeof x === 'object' ? JSON.stringify(x).slice(0, 60) : String(x);
+		} catch {
+			return v;
+		}
+	}
+</script>
+
+<svelte:head><title>Réglages · Prediclean</title></svelte:head>
+
+<h1>Réglages</h1>
+<p class="muted">Ces hypothèses servent aux nouveaux calculs. Un devis accepté garde une copie des hypothèses du jour où vous l’avez accepté.</p>
+
+{#key data.settings.updatedAt}
+	<SettingsForm settings={data.settings} mode="edit" onsaved={() => invalidateAll()} />
+{/key}
+
+<section class="panel block">
+	<h2>Congés et jours fermés</h2>
+	<form class="row" onsubmit={addOff}>
+		<div class="field"><label for="os">Du</label><input id="os" type="date" required bind:value={offStart} /></div>
+		<div class="field"><label for="oe">Au (inclus)</label><input id="oe" type="date" bind:value={offEnd} /></div>
+		<div class="field"><label for="ol">Motif</label><input id="ol" type="text" bind:value={offLabel} /></div>
+		<button class="btn" type="submit">Ajouter</button>
+	</form>
+	{#if data.unavailability.length === 0}
+		<p class="muted">Aucun congé enregistré.</p>
+	{:else}
+		<ul class="plain">
+			{#each data.unavailability as u (u.id)}
+				<li>{u.label} : du {u.start_date.split('-').reverse().join('/')} au {u.end_date.split('-').reverse().join('/')} <button class="btn small ghost" onclick={() => delOff(u.id)}>Supprimer</button></li>
+			{/each}
+		</ul>
+	{/if}
+</section>
+
+<section class="panel block">
+	<h2>Mon catalogue de fournitures</h2>
+	<p class="muted small">Vos prix d’achat servent à estimer les fournitures d’un chantier. Un prix inconnu reste vide : il n’est jamais inventé.</p>
+	<table class="data">
+		<thead><tr><th>Produit</th><th>Unité</th><th class="r">Prix HT</th><th>Prix du</th><th></th></tr></thead>
+		<tbody>
+			{#each data.catalog as c (c.id)}
+				<tr>
+					<td>{c.name}</td><td>{c.unit}</td>
+					<td class="r num">{c.unit_price_cents === null ? 'inconnu' : formatEur(c.unit_price_cents)}</td>
+					<td>{c.price_date ?? '—'}</td>
+					<td><button class="btn small ghost" onclick={() => delItem(c.id)}>Supprimer</button></td>
+				</tr>
+			{:else}
+				<tr><td colspan="5" class="muted">Catalogue vide.</td></tr>
+			{/each}
+		</tbody>
+	</table>
+	<form class="row additem" onsubmit={addItem}>
+		<div class="field"><label for="ni">Produit</label><input id="ni" type="text" required bind:value={newItem.name} /></div>
+		<div class="field"><label for="nu">Unité</label><input id="nu" type="text" bind:value={newItem.unit} /></div>
+		<MoneyInput id="np" label="Prix HT" bind:cents={newItem.price} allowEmpty />
+		<button class="btn" type="submit">Ajouter au catalogue</button>
+	</form>
+</section>
+
+<section class="panel block">
+	<h2>Historique des hypothèses</h2>
+	{#if data.log.length === 0}
+		<p class="muted">Aucune modification pour l’instant.</p>
+	{:else}
+		<table class="data small">
+			<thead><tr><th>Date (UTC)</th><th>Réglage</th><th>Avant</th><th>Après</th></tr></thead>
+			<tbody>
+				{#each data.log as l, i (i)}
+					<tr><td class="num">{l.changed_at}</td><td>{FIELD_LABELS[l.field] ?? l.field}</td><td>{short(l.old_value)}</td><td>{short(l.new_value)}</td></tr>
+				{/each}
+			</tbody>
+		</table>
+	{/if}
+</section>
+
+<style>
+	.block {
+		margin-top: 1.25rem;
+		max-width: 52rem;
+	}
+	.plain {
+		padding-left: 1.1rem;
+	}
+	.row .field {
+		margin-bottom: 0;
+	}
+	.row {
+		align-items: end;
+		margin-bottom: 1rem;
+	}
+	.additem {
+		margin-top: 1rem;
+	}
+</style>
