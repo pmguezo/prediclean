@@ -1,0 +1,201 @@
+{
+  "base": "https://prediclean.51-38-82-232.sslip.io",
+  "at": "2026-12-01T19:01:43.796Z",
+  "results": [
+    {
+      "name": "landing page is public",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "private page redirects anonymous visitors to login",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "private API rejects anonymous /api/customers",
+      "ok": true,
+      "detail": "HTTP 401"
+    },
+    {
+      "name": "private API rejects anonymous /api/round",
+      "ok": true,
+      "detail": "HTTP 401"
+    },
+    {
+      "name": "private API rejects anonymous /api/forecast",
+      "ok": true,
+      "detail": "HTTP 401"
+    },
+    {
+      "name": "private API rejects anonymous /api/prospect-search",
+      "ok": true,
+      "detail": "HTTP 401"
+    },
+    {
+      "name": "no account creation path: /api/auth/sign-up/email",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "name": "no account creation path: /api/auth/request-password-reset",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "name": "no account creation path: /api/auth/sign-in/social",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "name": "no account creation path: /api/auth/sign-in/anonymous",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "name": "no account creation path: /api/auth/update-user",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "name": "login page offers no sign-up",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "tester can log in",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "logout ends the server session",
+      "ok": true,
+      "detail": "HTTP 401"
+    },
+    {
+      "name": "tester can log back in",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "a slot between Résidence Les Tilleuls (exemple) and Bureaux Erdre (exemple) is proposed",
+      "ok": true,
+      "detail": "among the other feasible slots"
+    },
+    {
+      "name": "UI shows +15 min of driving",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "UI shows +10 km",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "UI shows 30,00 € valued time",
+      "ok": true,
+      "detail": "trajet 6 € + sur place 24 € = 30 €"
+    },
+    {
+      "name": "UI shows 4,00 € vehicle cost",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "UI shows 40,00 € total cost",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "UI shows 50,00 € HT minimum",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "at 55 € the remaining contribution is 15 €",
+      "ok": true,
+      "detail": "Ce prix couvre votre minimum. Il vous reste 15,00 € par passage une fois le coût inclus payé, soit 12,00 € par heure eng"
+    },
+    {
+      "name": "scenario adds +220 € revenue over its four visits",
+      "ok": true,
+      "detail": "220 €, 4 visits"
+    },
+    {
+      "name": "scenario adds +60 € contribution",
+      "ok": true,
+      "detail": "60 €"
+    },
+    {
+      "name": "confirmed baseline unchanged before acceptance",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "accepting twice never duplicates revenue or visits",
+      "ok": true,
+      "detail": "first {\"already\":false,\"promoted\":1,\"ended\":0}, second {\"already\":true,\"promoted\":0,\"ended\":0}"
+    },
+    {
+      "name": "an unknown route is shown as an estimate, never zero",
+      "ok": true,
+      "detail": "6 trajet(s) seront calculés en arrière-plan ; relancez la simulation dans un instant pour les affiner. [[\"estimate\",14,true],[\"estimate\",8,true]]"
+    },
+    {
+      "name": "without an OpenRouter key the assistant is cleanly unavailable",
+      "ok": true,
+      "detail": "Aucune clé OpenRouter : l’assistance IA est désactivée. Tout reste faisable à la main."
+    },
+    {
+      "name": "building inside the drawn areas appears once despite three overlapping areas",
+      "ok": true,
+      "detail": "3 matching areas"
+    },
+    {
+      "name": "its syndic office lies outside the area (and the département) yet is linked",
+      "ok": true,
+      "detail": "MAESTRO SYNDIC, 14 RUE DE PLELO, 35000 RENNES"
+    },
+    {
+      "name": "the out-of-area syndic is listed among decision-makers",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "public data freshness is reported",
+      "ok": true,
+      "detail": "rnic 2026-12-01, sirene 2026-12-01"
+    },
+    {
+      "name": "selecting in the list opens the same item on the map card",
+      "ok": true,
+      "detail": "LES SEXTANT"
+    },
+    {
+      "name": "clicking a map marker selects the same item in the list",
+      "ok": true,
+      "detail": "17 RUE MARCEL SCHWOB"
+    },
+    {
+      "name": "after a service restart the session and stored round are still there",
+      "ok": true,
+      "detail": "5 sites before, 5 after"
+    },
+    {
+      "name": "mobile list/map switch works",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "no horizontal scroll on mobile",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "no JavaScript errors in the pages exercised",
+      "ok": true,
+      "detail": ""
+    }
+  ]
+}
