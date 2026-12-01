@@ -3,8 +3,8 @@
    for anything proposed or simulated (new visit, new route legs). */
 :root {
 	--ink: #1d2433;
-	--ink-2: #4a5466;
-	--ink-3: #6b7486;
+	--ink-2: #404a5c;
+	--ink-3: #566072;
 	--paper: #f5f7f6;
 	--surface: #ffffff;
 	--surface-2: #eef2f0;
@@ -18,7 +18,7 @@
 	--marker-ink: #5c4500;
 	--danger: #b3261e;
 	--danger-soft: #fbe7e5;
-	--ok: #2f7d32;
+	--ok: #22652a;
 	--ok-soft: #e4f2e4;
 	--warn: #8a5a00;
 	--warn-soft: #fff1d6;

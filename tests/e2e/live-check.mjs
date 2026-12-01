@@ -162,7 +162,7 @@ void sel;
 const unc = await api('/api/simulate', {
 	method: 'POST',
 	headers: { 'content-type': 'application/json' },
-	body: JSON.stringify({ target: { lat: 47.05 + Math.random() * 0.1, lng: -1.25 + Math.random() * 0.1, label: 'Point sans itinéraire en cache' }, durationMin: 60, windowStart: 420, windowEnd: 1140, from: nextThursday, to: nextThursday, routeBudget: 0 })
+	body: JSON.stringify({ target: { lat: 47.2 + Math.random() * 0.04, lng: -1.6 + Math.random() * 0.08, label: 'Point sans itinéraire en cache' }, durationMin: 60, windowStart: 420, windowEnd: 1140, from: nextThursday, to: nextThursday, routeBudget: 0 })
 });
 const o = unc.body.options[0];
 check('an unknown route is shown as an estimate, never zero', o && o.uncertain && o.newLegs.length > 0 && o.newLegs.every((l) => l.minutes > 0 && l.source === 'estimate'), `${unc.body.provider.messages.join(' ')} ${JSON.stringify(o?.newLegs?.map((l) => [l.source, l.minutes, l.uncertain]))}`);
