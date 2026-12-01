@@ -2,7 +2,7 @@
 import { buildDay, plannedVisits, type PlannedVisit } from './round.ts';
 import { getSettings } from './settings.ts';
 import { travelFn } from './geo/travel.ts';
-import { reorderDay, simulateDay, sortStops, type DaySchedule, type Stop } from '#lib/domain/schedule.ts';
+import { orderDay, reorderDay, simulateDay, type DaySchedule, type Stop } from '#lib/domain/schedule.ts';
 import { eachDay, type ISODate } from '#lib/domain/dates.ts';
 import { ValidationError } from './settings.ts';
 
@@ -143,10 +143,10 @@ export function previewMove(b: number, p: { contractId: number; date: ISODate; n
 	const stop = src.input.stops.find((x) => x.id === id);
 	if (!stop) throw new ValidationError('Ce site n’est pas localisé.');
 	if (stop.locked && !p.lock) throw new ValidationError('Ce passage est à heure fixe ou verrouillé : déverrouillez-le avant de le déplacer.');
-	const moved: Stop = { ...stop, plannedStart: p.newStart, fixedStart: p.lock ? p.newStart : null, locked: !!p.lock };
+	const moved: Stop = { ...stop, plannedStart: p.newStart, fixedStart: p.lock ? p.newStart : null, locked: !!p.lock, meta: { ...stop.meta, explicitOrder: true } };
 	if (p.newDate === p.date) {
 		const before = simulateDay(src.input, travel);
-		const stops = sortStops(src.input.stops.map((x) => (x.id === id ? moved : x)));
+		const stops = orderDay({ ...src.input, stops: src.input.stops.map((x) => (x.id === id ? moved : x)) }, travel);
 		const after = simulateDay({ ...src.input, stops }, travel);
 		return {
 			sameDay: true,
@@ -155,8 +155,8 @@ export function previewMove(b: number, p: { contractId: number; date: ISODate; n
 		};
 	}
 	const dst = buildDay(b, p.newDate, { settings: s });
-	const srcStops = src.input.stops.filter((x) => x.id !== id);
-	const dstStops = sortStops([...dst.input.stops, moved]);
+	const srcStops = orderDay({ ...src.input, stops: src.input.stops.filter((x) => x.id !== id) }, travel);
+	const dstStops = orderDay({ ...dst.input, stops: [...dst.input.stops, moved] }, travel);
 	return {
 		sameDay: false,
 		before: toDayView(simulateDay(src.input, travel), src.input, src.visits, src.unlocated),

@@ -4,7 +4,7 @@ import { all, one } from './db/index.ts';
 import { getSettings, type Settings } from './settings.ts';
 import { generateOccurrences, type ExceptionRule, type Recurrence } from '#lib/domain/recurrence.ts';
 import { isoWeekday, type ISODate } from '#lib/domain/dates.ts';
-import { simulateDay, sortStops, type DayInput, type DaySchedule, type Stop, type TravelFn } from '#lib/domain/schedule.ts';
+import { orderDay, simulateDay, sortStops, type DayInput, type DaySchedule, type Stop, type TravelFn } from '#lib/domain/schedule.ts';
 import { makeLoc, travelFn } from './geo/travel.ts';
 
 export interface ContractRow {
@@ -186,7 +186,7 @@ export function visitStop(p: PlannedVisit): Stop | null {
 		locked: locked || c.fixed_start !== null,
 		status: p.isScenario || c.status === 'proposed' ? 'proposed' : 'confirmed',
 		plannedStart: p.visit?.planned_start ?? fixed ?? c.preferred_start ?? null,
-		meta: { contractId: c.id, siteId: c.site_id, date: p.date, visitId: p.visit?.id ?? null, customer: c.customer_name }
+		meta: { contractId: c.id, siteId: c.site_id, date: p.date, visitId: p.visit?.id ?? null, customer: c.customer_name, explicitOrder: p.visit?.planned_start !== null && p.visit?.planned_start !== undefined }
 	};
 }
 
@@ -202,7 +202,7 @@ export function breakStops(s: Settings): Stop[] {
 	}));
 }
 
-export function buildDay(businessId: number, date: ISODate, opts: { scenarioId?: number | null; settings?: Settings; visits?: PlannedVisit[] } = {}): DayContext {
+export function buildDay(businessId: number, date: ISODate, opts: { scenarioId?: number | null; settings?: Settings; visits?: PlannedVisit[]; travel?: TravelFn } = {}): DayContext {
 	const s = opts.settings ?? getSettings(businessId);
 	const visits = opts.visits ?? plannedVisits(businessId, date, date, opts.scenarioId ?? null).filter((v) => v.date === date);
 	const stops: Stop[] = [];
@@ -216,21 +216,19 @@ export function buildDay(businessId: number, date: ISODate, opts: { scenarioId?:
 	const base = s.base ?? { label: 'Départ', lat: s.regionLat, lng: s.regionLng };
 	const end = s.end ?? base;
 	const w = isWorkingDay(s, businessId, date);
-	return {
-		input: {
-			date,
-			startLoc: makeLoc(base.lat, base.lng, base.label || 'Départ'),
-			endLoc: makeLoc(end.lat, end.lng, end.label || 'Retour'),
-			dayStart: s.dayStart,
-			dayEnd: s.dayEnd,
-			bufferMin: s.bufferMin,
-			stops: sortStops([...stops, ...(hasVisits || w.working ? breakStops(s) : [])]),
-			working: w.working,
-			offReason: w.reason
-		},
-		visits,
-		unlocated
+	const input: DayInput = {
+		date,
+		startLoc: makeLoc(base.lat, base.lng, base.label || 'Départ'),
+		endLoc: makeLoc(end.lat, end.lng, end.label || 'Retour'),
+		dayStart: s.dayStart,
+		dayEnd: s.dayEnd,
+		bufferMin: s.bufferMin,
+		stops: [...stops, ...(hasVisits || w.working ? breakStops(s) : [])],
+		working: w.working,
+		offReason: w.reason
 	};
+	input.stops = stops.length > 1 ? orderDay(input, opts.travel ?? travelFn(businessId)) : sortStops(input.stops);
+	return { input, visits, unlocated };
 }
 
 export function scheduleDay(businessId: number, date: ISODate, opts: { scenarioId?: number | null; travel?: TravelFn; settings?: Settings } = {}) {
