@@ -1,15 +1,23 @@
 // Versioned mapping from activity codes (NAF rév. 2) to prospecting categories.
 // An office buyer can have any activity: this mapping only seeds the index; the
 // tester can qualify any establishment manually (prospect.qualification).
-export const MAPPING_VERSION = 'v1-2026-12-01';
+export const MAPPING_VERSION = 'v2-2026-12-02';
 
-export type Category = 'syndic' | 'centre_affaires' | 'bureaux';
+export type Category = 'syndic' | 'centre_affaires' | 'bureaux' | 'petits_bureaux';
 
 export const CATEGORY_LABELS: Record<Category, string> = {
 	syndic: 'Syndics professionnels',
 	centre_affaires: 'Centres d’affaires, coworking',
-	bureaux: 'Bureaux (10 salariés ou plus)'
+	bureaux: 'Bureaux (10 salariés ou plus)',
+	petits_bureaux: 'Petits bureaux (3 à 9 salariés)'
 };
+
+/** Public bodies (administration, NAF 84) buy cleaning through public procurement, not by cold email. */
+export const PUBLIC_NAF_PREFIXES = ['84'];
+export function isPublicBuyer(naf: string | null, legalForm?: string | null): boolean {
+	return !!naf && PUBLIC_NAF_PREFIXES.some((p) => naf.startsWith(p)) || (!!legalForm && /^7/.test(legalForm));
+}
+export const SMALL_OFFICE_BANDS = ['02', '03'];
 
 /** Syndics: administration d'immeubles et autres biens immobiliers. */
 export const SYNDIC_NAF = ['68.32A'];
@@ -47,6 +55,7 @@ export function categorize(naf: string | null, name: string, band: string | null
 	const n = name.toLowerCase();
 	if (CENTRE_NAME_NAF.includes(naf) && CENTRE_KEYWORDS.some((k) => n.includes(k))) return 'centre_affaires';
 	if (band && OFFICE_EMPLOYEE_BANDS.includes(band) && OFFICE_NAF_PREFIXES.some((p) => naf.startsWith(p))) return 'bureaux';
+	if (band && SMALL_OFFICE_BANDS.includes(band) && OFFICE_NAF_PREFIXES.some((p) => naf.startsWith(p))) return 'petits_bureaux';
 	return null;
 }
 
@@ -55,5 +64,5 @@ export function duckCandidatePredicate(): string {
 	const list = (a: string[]) => a.map((x) => `'${x}'`).join(',');
 	const prefixes = OFFICE_NAF_PREFIXES.map((p) => `starts_with(activitePrincipaleEtablissement, '${p}')`).join(' OR ');
 	return `(activitePrincipaleEtablissement IN (${list([...SYNDIC_NAF, ...CENTRE_NAF, ...CENTRE_NAME_NAF])})
-	  OR ((${prefixes}) AND trancheEffectifsEtablissement IN (${list(OFFICE_EMPLOYEE_BANDS)})))`;
+	  OR ((${prefixes}) AND trancheEffectifsEtablissement IN (${list([...OFFICE_EMPLOYEE_BANDS, ...SMALL_OFFICE_BANDS])})))`;
 }

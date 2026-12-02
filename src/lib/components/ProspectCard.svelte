@@ -213,6 +213,7 @@
 	{#if hit.type === 'copro'}
 		<p class="tags"><span class="tag eau">Copropriété</span> {#each hit.matchKinds as k (k)}<span class="tag">{k}</span>{/each}</p>
 	{:else}
+		{#if hit.publicBuyer}<p class="notice warn small">Acheteur public : le ménage s’achète par marché public (avis d’appel à la concurrence), pas par prospection directe. Surveillez les annonces des marchés publics plutôt que d’écrire.</p>{/if}
 		<p class="tags"><span class="tag eau">{CATEGORY_LABELS[hit.category as Category] ?? hit.category}</span> {#each hit.matchKinds as k (k)}<span class="tag">{k}</span>{/each}</p>
 	{/if}
 

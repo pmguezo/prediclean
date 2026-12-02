@@ -1,9 +1,10 @@
+import { isPublicBuyer } from '#lib/domain/categories.ts';
 // Territory search over the bounded regional index (R*Tree prefilter + exact geometry).
 import { all, getDb, one } from './db/index.ts';
 import { areaBBox, areaContains, type SearchArea } from '#lib/domain/geometry.ts';
 import { ValidationError } from './settings.ts';
 
-export type SearchCategory = 'copro' | 'syndic' | 'centre_affaires' | 'bureaux';
+export type SearchCategory = 'copro' | 'syndic' | 'centre_affaires' | 'bureaux' | 'petits_bureaux';
 
 export interface Territory {
 	id: number;
@@ -81,6 +82,8 @@ export interface EtabHit {
 	brand: string | null;
 	category: string;
 	naf: string | null;
+	/** public body: buys through public procurement */
+	publicBuyer: boolean;
 	employeesBand: string | null;
 	employeesYear: number | null;
 	isHq: boolean;
@@ -125,6 +128,7 @@ interface CoproRow {
 	last_update: string | null;
 }
 interface EtabRow {
+	legal_form?: string | null;
 	id: number;
 	siret: string;
 	siren: string;
@@ -193,7 +197,7 @@ export function search(
 				coproHits.set(row.id, h);
 			}
 		}
-		if (cats.has('syndic') || cats.has('centre_affaires') || cats.has('bureaux')) {
+		if (cats.has('syndic') || cats.has('centre_affaires') || cats.has('bureaux') || cats.has('petits_bureaux')) {
 			for (const row of etabQ.iterate(bb.maxLng, bb.minLng, bb.maxLat, bb.minLat) as Iterable<EtabRow>) {
 				if (!cats.has(row.category as SearchCategory)) continue;
 				if (row.lat === null || row.lng === null || !areaContains(a, row.lat, row.lng)) continue;
@@ -296,6 +300,7 @@ export function search(
 			brand: r.brand,
 			category: r.category,
 			naf: r.naf,
+			publicBuyer: isPublicBuyer(r.naf, r.legal_form),
 			employeesBand: r.employees_band,
 			employeesYear: r.employees_year,
 			isHq: !!r.is_hq,
