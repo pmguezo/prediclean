@@ -2,6 +2,13 @@
 	import { invalidateAll } from '$app/navigation';
 	import { untrack } from 'svelte';
 	import type { PageProps } from './$types';
+	import { fillTemplate } from '#lib/domain/templates.ts';
+	// fictional example values for the preview; empty ones show what a real message may lack
+	let sample = $state<'copro' | 'bureau'>('copro');
+	const SAMPLE = {
+		copro: { destinataire: 'Cabinet Exemple Gestion (fictif)', immeuble: 'Résidence Les Tilleuls (exemple)', adresse_site: 'Boulevard des Anglais, 44100 Nantes', ville: 'Nantes', jour: 'jeudi', creneau: 'matin', prix: '55 € HT par passage', passage_proche: 'Je passe déjà chaque jeudi à moins de 0,8 km de votre immeuble.', lots: '24' },
+		bureau: { destinataire: 'Société Exemple Conseil (fictive)', immeuble: 'Bureaux Erdre (exemple)', adresse_site: 'Rue de la Bavière, 44300 Nantes', ville: 'Nantes', jour: 'mardi', creneau: 'fin de journée', prix: null, passage_proche: null, lots: null }
+	};
 	let { data }: PageProps = $props();
 	const s0 = untrack(() => data.settings.sender);
 	let sender = $state({ name: s0.name ?? '', company: s0.company ?? '', phone: s0.phone ?? '', email: s0.email ?? '' });
@@ -38,11 +45,35 @@
 </form>
 <p class="small muted" style="margin-top:1rem">Champs disponibles : {#each data.placeholders as p (p.key)}<code>{`{{${p.key}}}`}</code> ({p.label}) · {/each}</p>
 {#each edits as t, i (i)}
+	{@const vals = { ...SAMPLE[sample], mon_nom: sender.name || null, mon_entreprise: sender.company || null, mon_telephone: sender.phone || null }}
+	{@const subj = fillTemplate(t.subject, vals)}
+	{@const bod = fillTemplate(t.body, vals)}
 	<section class="panel" style="margin-top:1rem">
 		<div class="field"><label for="tn{i}">Nom du modèle</label><input id="tn{i}" type="text" bind:value={t.name} /></div>
 		<div class="field"><label for="ts{i}">Objet</label><input id="ts{i}" type="text" bind:value={t.subject} /></div>
 		<div class="field"><label for="tb{i}">Message</label><textarea id="tb{i}" rows="10" bind:value={t.body}></textarea></div>
+		<div class="preview" aria-live="polite">
+			<div class="row"><strong class="small">Aperçu</strong>
+				<select aria-label="Exemple" bind:value={sample} style="width:auto"><option value="copro">copropriété proche de ma tournée (fictive)</option><option value="bureau">bureaux sans passage proche (fictifs)</option></select></div>
+			<p><strong>{subj.text}</strong></p>
+			<pre>{bod.text}</pre>
+			{#if [...subj.missing, ...bod.missing].length}<p class="small notice warn">Champs vides pour ce destinataire : {[...new Set([...subj.missing, ...bod.missing])].join(', ')}. Ils restent visibles entre accolades : complétez ou retirez-les avant d’envoyer.</p>{/if}
+		</div>
 		<button class="btn" onclick={() => saveTpl({ ...t, id: t.id || undefined })}>Enregistrer ce modèle</button>
 	</section>
 {/each}
 <button class="btn" style="margin-top:1rem" onclick={addTpl}>Ajouter un modèle</button>
+
+<style>
+	.preview {
+		border-left: 4px solid var(--eau);
+		background: var(--surface-2);
+		padding: 0.6rem 0.8rem;
+		margin: 0.5rem 0;
+	}
+	.preview pre {
+		white-space: pre-wrap;
+		font-family: inherit;
+		margin: 0;
+	}
+</style>

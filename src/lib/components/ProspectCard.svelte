@@ -114,6 +114,14 @@
 		if (s) fetch(`/api/company/${s}`).then((r) => r.json()).then((j) => (company = j));
 	});
 
+	let near = $state<{ weekday: number; km: number } | null>(null);
+	$effect(() => {
+		near = null;
+		fetch(`/api/near-check?lat=${hit.lat}&lng=${hit.lng}`)
+			.then((r) => (r.ok ? r.json() : null))
+			.then((j) => (near = j))
+			.catch(() => {});
+	});
 	const tpl = $derived(templates.find((t) => t.id === tplId) ?? null);
 	const values = $derived({
 		destinataire: contactName || (hit.type === 'copro' ? (hit.syndic?.name ?? hit.syndicName) : hit.name) || null,
@@ -123,6 +131,9 @@
 		jour: null,
 		creneau: null,
 		prix: null,
+		// only when it is true: a confirmed visit within 1.5 km in the next two weeks
+		passage_proche: near ? `Je passe déjà chaque ${['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'][near.weekday - 1]} à moins de ${String(near.km).replace('.', ',')} km de votre immeuble.` : null,
+		lots: hit.type === 'copro' && hit.lots ? String(hit.lots) : null,
 		mon_nom: sender.name || sender.fallbackName,
 		mon_entreprise: sender.company,
 		mon_telephone: sender.phone

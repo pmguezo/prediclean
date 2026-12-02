@@ -128,3 +128,16 @@ export async function bundleQuote(b: number, siret: string, rnicIds: string[], o
 	};
 }
 
+
+/** True statement for messages: is there a confirmed visit near this point in the next two weeks? */
+export function nearbyRound(b: number, lat: number, lng: number, maxKm = 1.5) {
+	const from = todayParis();
+	const vs = (await_free_plannedVisits(b, from, addDays(from, 13))).filter((v) => v.contract.site_lat !== null && v.contract.status === 'confirmed' && !v.isScenario);
+	let best: { km: number; weekday: number; site: string } | null = null;
+	for (const v of vs) {
+		const km = haversineKm({ lat, lng }, { lat: v.contract.site_lat!, lng: v.contract.site_lng! });
+		if (km <= maxKm && (!best || km < best.km)) best = { km, weekday: isoWeekday(v.date), site: v.contract.site_name };
+	}
+	return best;
+}
+import { plannedVisits as await_free_plannedVisits } from './round.ts';
