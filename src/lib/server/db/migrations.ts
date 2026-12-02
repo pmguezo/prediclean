@@ -798,5 +798,106 @@ CREATE TRIGGER pv_ovr_ins AFTER INSERT ON availability_override BEGIN UPDATE bus
 CREATE TRIGGER pv_ovr_del AFTER DELETE ON availability_override BEGIN UPDATE business SET plan_version = plan_version + 1 WHERE id = OLD.business_id; END;
 CREATE TRIGGER pv_ovr_upd AFTER UPDATE ON availability_override BEGIN UPDATE business SET plan_version = plan_version + 1 WHERE id = NEW.business_id; END;
 `
+	},
+	{
+		id: 12,
+		name: 'v2 pilotage: worker kinds and costs, dated assignment, vehicles, receivables, payments, cash items, scenario changes, period snapshots',
+		sql: `
+ALTER TABLE worker ADD COLUMN kind TEXT NOT NULL DEFAULT 'owner';
+ALTER TABLE worker ADD COLUMN hourly_cost_cents INTEGER;
+ALTER TABLE worker ADD COLUMN visit_rate_cents INTEGER;
+ALTER TABLE worker ADD COLUMN coordination_min INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE worker ADD COLUMN paid_hours_week REAL;
+ALTER TABLE worker ADD COLUMN email TEXT;
+ALTER TABLE worker ADD COLUMN phone TEXT;
+ALTER TABLE worker ADD COLUMN can_drive INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE worker ADD COLUMN skills TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE worker ADD COLUMN vehicle_id INTEGER;
+UPDATE worker SET kind = CASE WHEN is_owner = 1 THEN 'owner' ELSE 'employee' END;
+
+CREATE TABLE vehicle (
+  id INTEGER PRIMARY KEY,
+  business_id INTEGER NOT NULL REFERENCES business(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  cost_per_km_cents REAL,
+  seats INTEGER NOT NULL DEFAULT 2,
+  active INTEGER NOT NULL DEFAULT 1
+);
+
+-- Who delivers a contract can change from a date (owner → subcontractor…).
+ALTER TABLE contract_term ADD COLUMN worker_id INTEGER REFERENCES worker(id) ON DELETE SET NULL;
+
+-- Receivables: one per contract and billing month (service period). Projected from earned revenue
+-- until exported or edited; a billing export never marks money as received.
+CREATE TABLE receivable (
+  id INTEGER PRIMARY KEY,
+  business_id INTEGER NOT NULL REFERENCES business(id) ON DELETE CASCADE,
+  contract_id INTEGER NOT NULL REFERENCES contract(id) ON DELETE CASCADE,
+  period TEXT NOT NULL,
+  amount_ht_cents INTEGER NOT NULL,
+  vat_cents INTEGER NOT NULL DEFAULT 0,
+  amount_ttc_cents INTEGER NOT NULL,
+  billed_on TEXT,
+  due_date TEXT NOT NULL,
+  export_id TEXT,
+  status TEXT NOT NULL DEFAULT 'open',
+  note TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (contract_id, period)
+);
+CREATE TABLE payment (
+  id INTEGER PRIMARY KEY,
+  business_id INTEGER NOT NULL REFERENCES business(id) ON DELETE CASCADE,
+  receivable_id INTEGER REFERENCES receivable(id) ON DELETE SET NULL,
+  date TEXT NOT NULL,
+  amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+  method TEXT,
+  note TEXT,
+  source TEXT NOT NULL DEFAULT 'manuel',
+  external_ref TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (business_id, external_ref)
+);
+-- Entered cash movements: fixed costs, payroll, subcontract invoices, taxes, other.
+CREATE TABLE cash_item (
+  id INTEGER PRIMARY KEY,
+  business_id INTEGER NOT NULL REFERENCES business(id) ON DELETE CASCADE,
+  label TEXT NOT NULL,
+  category TEXT NOT NULL,
+  direction TEXT NOT NULL DEFAULT 'out',
+  amount_cents INTEGER NOT NULL,
+  start_date TEXT NOT NULL,
+  recurrence TEXT NOT NULL DEFAULT 'once',
+  end_date TEXT,
+  scenario_id INTEGER REFERENCES scenario(id) ON DELETE CASCADE,
+  note TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+ALTER TABLE settings ADD COLUMN opening_balance_cents INTEGER;
+ALTER TABLE settings ADD COLUMN opening_balance_date TEXT;
+
+-- Scenario changes that are not contracts: dated expense, salaried hours, an explicit alternative job.
+CREATE TABLE scenario_change (
+  id INTEGER PRIMARY KEY,
+  scenario_id INTEGER NOT NULL REFERENCES scenario(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  data TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- The plan as it stood when a period was first looked at ("what changed since the plan").
+CREATE TABLE period_snapshot (
+  business_id INTEGER NOT NULL REFERENCES business(id) ON DELETE CASCADE,
+  period TEXT NOT NULL,
+  data TEXT NOT NULL,
+  plan_version INTEGER NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (business_id, period)
+);
+
+CREATE TRIGGER pv_worker_upd AFTER UPDATE ON worker BEGIN UPDATE business SET plan_version = plan_version + 1 WHERE id = NEW.business_id; END;
+CREATE TRIGGER pv_worker_ins AFTER INSERT ON worker BEGIN UPDATE business SET plan_version = plan_version + 1 WHERE id = NEW.business_id; END;
+`
 	}
 ];
