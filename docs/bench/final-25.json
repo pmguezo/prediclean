@@ -1,0 +1,58 @@
+{
+  "at": "2026-12-02T20:34:07.595Z",
+  "host": "vps-623ea09f",
+  "cpus": 6,
+  "node": "v24.22.0",
+  "providers": "offline (estimations)",
+  "dataset": {
+    "contracts": 25,
+    "sites": 26
+  },
+  "results": [
+    {
+      "name": "ouvrir un jour (roundView 1 j)",
+      "ms": [
+        24.9,
+        5.6,
+        5.4
+      ]
+    },
+    {
+      "name": "ouvrir une semaine (roundView 7 j)",
+      "ms": [
+        15.5,
+        6.5,
+        5.8
+      ]
+    },
+    {
+      "name": "prévision du mois",
+      "ms": [
+        29.3,
+        11.6,
+        11.1
+      ]
+    },
+    {
+      "name": "prévision de l’année",
+      "ms": [
+        56.8,
+        59.6
+      ]
+    },
+    {
+      "name": "simuler un devis (9 semaines)",
+      "ms": [
+        1980.4,
+        387.7
+      ]
+    },
+    {
+      "name": "devis récurrent (26 semaines)",
+      "ms": [
+        2431.1,
+        240.6
+      ]
+    }
+  ]
+}
