@@ -1,21 +1,23 @@
 <script lang="ts">
-	const clips = [
-		{
-			id: 'clip-1',
-			title: 'Dessiner une zone et trouver un syndic',
-			text: 'On entoure un quartier sur la carte. Les immeubles en copropriété apparaissent avec leur nombre de lots ; un clic montre le syndic qui les gère, même si son agence est hors de la zone.'
-		},
-		{
-			id: 'clip-2',
-			title: 'Faire entrer un passage dans la tournée',
-			text: 'On choisit un immeuble et une durée. Prediclean teste chaque trou de la semaine, calcule les vrais trajets et classe les créneaux : jour, heure, minutes de route en plus, temps à réserver.'
-		},
-		{
-			id: 'clip-3',
-			title: 'Comparer le prix minimum et les prévisions',
-			text: 'Le prix minimum se décompose ligne par ligne et chaque hypothèse se modifie. On ajoute le chantier à un scénario pour voir ce qu’il change sur le mois, sans toucher à la tournée confirmée.'
-		}
-	];
+	import type { Component } from 'svelte';
+
+	// The two stories are real app components on bundled fictional data. They (and the map) load
+	// only when the visitor scrolls near them, so the first screen stays light.
+	let StoryQuote = $state<Component | null>(null);
+	let StoryAbsence = $state<Component | null>(null);
+	function lazy(node: HTMLElement, which: 'quote' | 'absence') {
+		const io = new IntersectionObserver(
+			async (es) => {
+				if (!es.some((e) => e.isIntersecting)) return;
+				io.disconnect();
+				if (which === 'quote') StoryQuote = (await import('#lib/demo/StoryQuote.svelte')).default;
+				else StoryAbsence = (await import('#lib/demo/StoryAbsence.svelte')).default;
+			},
+			{ rootMargin: '400px 0px' }
+		);
+		io.observe(node);
+		return { destroy: () => io.disconnect() };
+	}
 </script>
 
 <svelte:head>
@@ -31,14 +33,14 @@
 <main>
 	<section class="hero">
 		<div class="copy">
-			<h1>Un immeuble près de votre tournée ? Sachez quand y passer et quel prix ne jamais descendre.</h1>
+			<h1>Un immeuble près de votre tournée ? Sachez quand y passer, qui le fait, et ce qu’il vous rapporte vraiment.</h1>
 			<p class="lead">
-				Prediclean aide un agent d’entretien indépendant à prospecter les syndics et les bureaux autour de ses chantiers, à caser un nouveau passage dans sa
-				semaine et à calculer un prix minimum qu’il peut expliquer à son client.
+				Pour l’agent d’entretien qui travaille seul, le patron qui sous-traite une partie de ses chantiers et la petite équipe de 2 à 20 personnes : trouver le bon
+				chantier, le caser dans la semaine, le chiffrer, le faire, puis vérifier si le temps et l’argent sont au rendez-vous.
 			</p>
 			<div class="row">
 				<a class="btn primary big" href="/connexion">Se connecter</a>
-				<a class="btn big" href="#demo">Voir comment ça marche</a>
+				<a class="btn big" href="#demo">Essayer l’exemple ici</a>
 			</div>
 			<p class="small muted">Pilote privé : l’accès est ouvert sur invitation, il n’y a pas d’inscription.</p>
 		</div>
@@ -51,27 +53,8 @@
 		</figure>
 	</section>
 
-	<section id="demo" class="demo">
-		<h2>Trois gestes, du plan au prix</h2>
-		<ol class="clips">
-			{#each clips as c (c.id)}
-				<li>
-					<h3>{c.title}</h3>
-					<!-- svelte-ignore a11y_media_has_caption -->
-					<video controls preload="none" playsinline poster="/media/{c.id}.jpg" width="1280" height="800" aria-describedby="{c.id}-txt">
-						<source src="/media/{c.id}.mp4" type="video/mp4" />
-						<track kind="captions" srclang="fr" label="Français" src="/media/{c.id}.fr.vtt" default />
-						<a href="/media/{c.id}.mp4">Télécharger la vidéo</a>
-					</video>
-					<p id="{c.id}-txt">{c.text}</p>
-				</li>
-			{/each}
-		</ol>
-		<p class="small muted">Vidéos tournées avec une tournée et des immeubles fictifs.</p>
-	</section>
-
 	<section class="calc">
-		<h2>D’où vient le prix minimum</h2>
+		<h2>D’où vient le prix de 50 € HT</h2>
 		<p>Exemple : le nouveau chantier se place entre deux immeubles déjà servis le jeudi. Le trajet direct de 12 minutes et 8 km est remplacé par deux trajets de 27 minutes et 18 km au total, et le ménage dure une heure.</p>
 		<table class="data">
 			<tbody>
@@ -85,9 +68,26 @@
 		</table>
 		<p class="small">
 			20 % de marge sur le prix, ce n’est pas 20 % ajoutés au coût : il faut majorer le coût de 25 %. À 55 € HT, il reste 15 € par passage une fois tout payé, y compris
-			votre temps. Chaque hypothèse (valeur de l’heure, coût au km, fournitures, marge) se règle et se garde avec le devis.
+			votre temps. Ce que l’exemple compte : votre temps à 24 € l’heure (trajet en plus et temps sur place), le véhicule à 0,40 € par km (carburant, entretien, pneus,
+			usure, assurance) et 6 € de fournitures. Il ne compte ni charges sociales sur le chiffre d’affaires ni frais fixes : dans l’application, vous les ajoutez à vos
+			hypothèses, et chacune reste datée avec le devis.
 		</p>
 	</section>
+
+	<section id="demo" class="demo">
+		<h2>Essayez : du quartier au prix, puis au mois</h2>
+		<p class="lead small-lead">Une tournée fictive, un vrai calcul. Changez d’immeuble, de prix ou de message : tout se recalcule dans votre navigateur, sans compte et sans envoi.</p>
+		<div class="slot" use:lazy={'quote'}>
+			{#if StoryQuote}<StoryQuote />{:else}<p class="placeholder">Chargement de l’exemple…</p>{/if}
+		</div>
+		<h2 class="second">Jeudi, quelqu’un est absent</h2>
+		<p class="lead small-lead">Deux façons de replacer ses passages, et ce que chacune coûte.</p>
+		<div class="slot" use:lazy={'absence'}>
+			{#if StoryAbsence}<StoryAbsence />{:else}<p class="placeholder">Chargement de l’exemple…</p>{/if}
+		</div>
+	</section>
+
+
 </main>
 
 <footer>
@@ -171,32 +171,21 @@
 		padding: 2.5rem 0;
 		border-top: 1px solid var(--line);
 	}
-	.clips {
-		list-style: none;
-		padding: 0;
-		display: grid;
-		gap: 2rem;
+	.slot {
+		min-height: 22rem;
+		margin: 1rem 0 2rem;
 	}
-	.clips li {
-		display: grid;
-		grid-template-columns: 1.5fr 1fr;
-		gap: 0.5rem 1.5rem;
-		align-items: start;
-	}
-	.clips h3 {
-		grid-column: 1 / -1;
-	}
-	.clips video {
-		width: 100%;
-		height: auto;
+	.placeholder {
+		color: var(--ink-3);
+		padding: 2rem;
+		border: 1px dashed var(--line-strong);
 		border-radius: var(--radius-m);
-		border: 1px solid var(--line);
-		background: #e8ece9;
 	}
-	@media (max-width: 760px) {
-		.clips li {
-			grid-template-columns: 1fr;
-		}
+	.second {
+		margin-top: 1rem;
+	}
+	.small-lead {
+		font-size: var(--step-0);
 	}
 	.calc table {
 		max-width: 40rem;
