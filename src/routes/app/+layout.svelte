@@ -6,21 +6,44 @@
 	let { data, children }: LayoutProps = $props();
 	let moreOpen = $state(false);
 
-	const primary = [
-		{ href: '/app/carte', label: 'Trouver un chantier', icon: 'search' },
-		{ href: '/app/simuler', label: 'Simuler un devis', icon: 'euro' },
-		{ href: '/app/tournee', label: 'Voir ma tournée', icon: 'route' }
+	// Four areas around the working week; frequent actions stay one click away.
+	const sections = [
+		{ href: '/app/aujourdhui', label: 'Aujourd’hui', icon: 'today', match: ['/app/aujourdhui', '/app/cloture'], sub: [] as { href: string; label: string }[] },
+		{
+			href: '/app/tournee',
+			label: 'Planning',
+			icon: 'route',
+			match: ['/app/tournee', '/app/planning'],
+			sub: [
+				{ href: '/app/tournee', label: 'Semaine et tournées' },
+				{ href: '/app/planning/disponibilites', label: 'Disponibilités' }
+			]
+		},
+		{
+			href: '/app/carte',
+			label: 'Commercial',
+			icon: 'search',
+			match: ['/app/carte', '/app/prospects', '/app/clients', '/app/devis', '/app/simuler', '/app/sites', '/app/modeles', '/app/import'],
+			sub: [
+				{ href: '/app/carte', label: 'Carte' },
+				{ href: '/app/prospects', label: 'Prospects' },
+				{ href: '/app/clients', label: 'Clients et sites' },
+				{ href: '/app/devis', label: 'Devis' },
+				{ href: '/app/modeles', label: 'Modèles de message' },
+				{ href: '/app/import', label: 'Importer un tableau' }
+			]
+		},
+		{ href: '/app/previsions', label: 'Pilotage', icon: 'euro', match: ['/app/previsions', '/app/pilotage'], sub: [] }
 	];
+	const primary = sections;
 	const secondary = [
-		{ href: '/app', label: 'Accueil' },
-		{ href: '/app/clients', label: 'Clients et sites' },
-		{ href: '/app/prospects', label: 'Prospects' },
-		{ href: '/app/devis', label: 'Devis' },
-		{ href: '/app/previsions', label: 'Prévisions' },
-		{ href: '/app/import', label: 'Importer un tableau' },
-		{ href: '/app/modeles', label: 'Modèles de message' },
+		{ href: '/app', label: 'Vue d’ensemble' },
 		{ href: '/app/reglages', label: 'Réglages' }
 	];
+	function sectionActive(sct: (typeof sections)[number]) {
+		const p = page.url.pathname;
+		return sct.match.some((m) => p === m || p.startsWith(m + '/'));
+	}
 
 	function active(href: string) {
 		const p = page.url.pathname;
@@ -46,6 +69,8 @@
 			<circle cx="11" cy="11" r="6.5" /><path d="m20 20-4.2-4.2" />
 		{:else if name === 'euro'}
 			<path d="M17 6.5A7 7 0 1 0 17 17.5" /><path d="M4 10.5h9M4 13.5h9" />
+		{:else if name === 'today'}
+			<rect x="4" y="5" width="16" height="15" rx="2" /><path d="M4 10h16M9 3v4M15 3v4" /><path d="m9 15 2 2 4-4" />
 		{:else if name === 'route'}
 			<circle cx="6" cy="18" r="2.2" /><circle cx="18" cy="6" r="2.2" /><path d="M8 18h7a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h7" />
 		{:else}
@@ -72,12 +97,18 @@
 	</header>
 
 	<nav class="rail" aria-label="Navigation principale">
+		<a class="btn primary quick" href="/app/simuler">Simuler un devis</a>
 		<ul class="primary">
-			{#each primary as item (item.href)}
+			{#each sections as item (item.href)}
 				<li>
-					<a href={item.href} aria-current={active(item.href) ? 'page' : undefined}>
+					<a href={item.href} aria-current={sectionActive(item) ? 'page' : undefined}>
 						{@render icon(item.icon)}<span>{item.label}</span>
 					</a>
+					{#if item.sub.length && sectionActive(item)}
+						<ul class="sub">
+							{#each item.sub as sub (sub.href)}<li><a href={sub.href} aria-current={active(sub.href) ? 'page' : undefined}>{sub.label}</a></li>{/each}
+						</ul>
+					{/if}
 				</li>
 			{/each}
 		</ul>
@@ -94,7 +125,7 @@
 
 	<nav class="tabbar" aria-label="Accès rapide">
 		{#each primary as item (item.href)}
-			<a href={item.href} aria-current={active(item.href) ? 'page' : undefined}>
+			<a href={item.href} aria-current={sectionActive(item) ? 'page' : undefined}>
 				{@render icon(item.icon)}<span>{item.label}</span>
 			</a>
 		{/each}
@@ -105,6 +136,10 @@
 	{#if moreOpen}
 		<div id="plus-menu" class="more" role="dialog" aria-label="Plus de pages">
 			<ul>
+				<li><a href="/app/simuler" onclick={() => (moreOpen = false)}>Simuler un devis</a></li>
+				{#each sections.flatMap((x) => x.sub) as item (item.href)}
+					<li><a href={item.href} onclick={() => (moreOpen = false)}>{item.label}</a></li>
+				{/each}
 				{#each secondary as item (item.href)}
 					<li><a href={item.href} onclick={() => (moreOpen = false)}>{item.label}</a></li>
 				{/each}
@@ -198,6 +233,29 @@
 		border-color: var(--eau);
 		color: #fff;
 	}
+	.quick {
+		display: block;
+		text-align: center;
+		margin-bottom: 0.8rem;
+	}
+	.sub {
+		margin: -0.1rem 0 0.4rem 1.1rem !important;
+		border-left: 2px solid var(--eau-soft);
+		padding-left: 0.4rem !important;
+	}
+	.sub a {
+		display: block;
+		padding: 0.3rem 0.6rem;
+		color: var(--ink-2);
+		text-decoration: none;
+		border-radius: var(--radius-s);
+		font-size: var(--step--1);
+	}
+	.sub a[aria-current='page'] {
+		color: var(--eau-strong);
+		font-weight: 700;
+		background: var(--eau-soft);
+	}
 	.secondary {
 		margin-top: 1.25rem !important;
 		border-top: 1px solid var(--line);
@@ -247,7 +305,7 @@
 		}
 		.tabbar {
 			display: grid;
-			grid-template-columns: repeat(4, 1fr);
+			grid-template-columns: repeat(5, 1fr);
 			position: fixed;
 			bottom: 0;
 			left: 0;
@@ -288,6 +346,8 @@
 			border: 1px solid var(--line);
 			border-radius: var(--radius-m);
 			box-shadow: var(--shadow-pop);
+			max-height: 70dvh;
+			overflow: auto;
 		}
 		.more ul {
 			list-style: none;

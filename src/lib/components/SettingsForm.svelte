@@ -81,10 +81,7 @@
 		const patch: Record<string, unknown> = {
 			base: { label: base.label, lat: base.lat, lng: base.lng },
 			end: sameEnd || !end ? { label: base.label, lat: base.lat, lng: base.lng } : { label: end.label, lat: end.lat, lng: end.lng },
-			workingDays,
-			dayStart,
-			dayEnd,
-			breaks,
+			...(mode === 'onboarding' ? { workingDays, dayStart, dayEnd, breaks } : {}),
 			bufferMin: Number(bufferMin),
 			hourlyValueCents: hourly ?? 0,
 			vehicleComponents: vc,
@@ -133,6 +130,9 @@
 
 	<section class="panel">
 		<h2>Vos jours et horaires de travail</h2>
+		{#if mode === 'edit'}
+			<p>Vos horaires (plusieurs plages par jour, pauses, exceptions, congés) se règlent dans <a href="/app/planning/disponibilites">Planning → Disponibilités</a>.</p>
+		{:else}
 		<fieldset class="days">
 			<legend>Jours travaillés</legend>
 			{#each WEEKDAY_LABELS as d, i (d)}
@@ -158,6 +158,7 @@
 			</div>
 		{/each}
 		<button type="button" class="btn small" onclick={() => (breaks = [...breaks, { label: 'Pause', start: 600, end: 660, duration: 15 }])}>Ajouter une pause</button>
+		{/if}
 		<div class="field" style="margin-top:1rem">
 			<label for="buf">Marge entre deux chantiers</label>
 			<span class="hint">Temps gardé libre après chaque passage (ranger, se garer, imprévus).</span>
