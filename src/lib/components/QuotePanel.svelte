@@ -5,6 +5,7 @@
 	import { formatEur, formatEurShort, formatKm, formatMinutes, formatSignedMinutes, formatPct } from '#lib/domain/money.ts';
 	import { formatDateFr, minutesToHHMM, partOfDay, WEEKDAY_LABELS } from '#lib/domain/dates.ts';
 	import { occurrencesPerYear } from '#lib/domain/recurrence.ts';
+	import { jobEconomics, threePrices, EconError } from '#lib/domain/economics.ts';
 	import type { OptionView, SimResult, LegView, RecurringCheck } from '#lib/server/simulate.ts';
 
 	let {
@@ -299,6 +300,35 @@
 			paidWaiting
 		};
 	}
+
+	// the three useful prices of this slot (shared economics engine)
+	const econ = $derived.by(() => {
+		try {
+			const prof = {
+				ownerTargetHourlyCents: hourly ?? 0,
+				turnoverChargeBp: (sim.assumptions as { turnoverChargeBp?: number }).turnoverChargeBp ?? 0,
+				reserveBp: Math.round(Number(marginPct) * 100),
+				vehiclePerKmCents: Number.isFinite(perKm) ? perKm : 0,
+				fixedPerOwnerHourCents: ohHour ?? 0,
+				fixedPerVisitCents: ohVisit ?? 0
+			};
+			const job = {
+				revenueCents: null,
+				ownerMinutes: Math.max(0, option.deltaTravelMin) + option.onSiteMin + (paidWaiting ? Math.max(0, option.deltaWaitMin) : 0),
+				vehicleMeters: Math.max(0, option.deltaMeters),
+				suppliesCents: supplies ?? 0,
+				otherCents: (parking ?? 0) + (other ?? 0)
+			};
+			const tp = threePrices(prof, job);
+			const st = sim.standalone;
+			const standalone = st ? threePrices(prof, { ...job, ownerMinutes: st.minutes + option.onSiteMin, vehicleMeters: st.meters }) : null;
+			const perVisitPrice = check && !('error' in check) ? check.revenuePerVisitCents : null;
+			const at = perVisitPrice !== null ? jobEconomics(prof, { ...job, revenueCents: perVisitPrice }) : null;
+			return { ok: true as const, tp, at, prof, standalone, st };
+		} catch (e) {
+			return { ok: false as const, message: e instanceof EconError ? e.message : 'Hypothèses incohérentes' };
+		}
+	});
 
 	// scope of the site, shown beside the price while editing
 	let scope = $state.raw<null | { low: number; high: number; tasks: number; periodic: number }>(null);
@@ -629,6 +659,43 @@
 		<strong>Réalisé par :</strong> vous.
 	</div>
 
+	<h3>Trois prix pour décider</h3>
+	{#if econ.ok}
+		<div class="three">
+			<div class="p">
+				<span class="lbl">Coût supplémentaire à couvrir</span>
+				<strong class="num">{formatEur(econ.tp.incremental.priceCents)}</strong>
+				<span class="small">{formatEur(econ.tp.incremental.outlaysCents)} de dépenses nouvelles (véhicule, fournitures, frais) + {formatMinutes(econ.tp.incremental.ownerMinutes)} de votre temps. En dessous, ce passage vous coûte de l’argent.</span>
+			</div>
+			<div class="p">
+				<span class="lbl">Prix qui rémunère mon travail</span>
+				<strong class="num">{formatEur(econ.tp.work.priceCents)}</strong>
+				<span class="small">votre temps à {formatEur(econ.prof.ownerTargetHourlyCents)}/h, frais fixes et charges compris{#if econ.prof.reserveBp}, {formatEur(econ.tp.work.reservePriceCents)} avec votre réserve de {formatPct(econ.prof.reserveBp / 10000)}{/if}. Par mois : {formatEur(Math.round(econ.tp.work.reservePriceCents * (frequency === 'once' ? 1 : visitsPerMonth)))}.</span>
+			</div>
+			<div class="p">
+				<span class="lbl">Prix proposé au client</span>
+				{#if econ.at}
+					<strong class="num">{formatEur(econ.at.revenueCents ?? 0)}</strong>
+					<span class="small">
+						Reste pour votre temps {formatEur(econ.at.forOwnerTimeCents ?? 0)}, soit {econ.at.perOwnerHourCents === null ? '–' : `${formatEur(econ.at.perOwnerHourCents)}/h`} ;
+						écart à votre objectif {econ.at.gapToTargetCents !== null && econ.at.gapToTargetCents >= 0 ? '+' : ''}{formatEur(econ.at.gapToTargetCents ?? 0)}.
+					</span>
+				{:else}
+					<span class="small">Saisissez votre prix ci-dessous.</span>
+				{/if}
+			</div>
+		</div>
+		{#if econ.standalone && econ.st}
+			<p class="small">
+				<strong>Sur cette tournée</strong> : {formatSignedMinutes(option.deltaTravelMin)} de route, prix qui rémunère votre travail {formatEur(econ.tp.work.reservePriceCents)}.
+				<strong>En aller-retour seul</strong> : {formatMinutes(econ.st.minutes)} de route{econ.st.uncertain ? ' (estimé)' : ''}, {formatEur(econ.standalone.work.reservePriceCents)}.
+				L’écart ({formatEur(econ.standalone.work.reservePriceCents - econ.tp.work.reservePriceCents)}) est ce que vous perdriez si vos voisins de tournée partaient.
+			</p>
+		{/if}
+	{:else}
+		<p class="notice danger small">{econ.message}</p>
+	{/if}
+
 	<h3>Votre prix</h3>
 	<fieldset class="modes">
 		<legend class="visually-hidden">Mode de facturation</legend>
@@ -952,6 +1019,27 @@
 		flex-wrap: wrap;
 		gap: 0.6rem;
 		align-items: center;
+	}
+	.three {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+		gap: 0.6rem;
+	}
+	.three .p {
+		border: 1px solid var(--line);
+		border-radius: var(--radius-m);
+		padding: 0.6rem 0.7rem;
+		display: grid;
+		gap: 0.2rem;
+		align-content: start;
+	}
+	.three .lbl {
+		font-weight: 650;
+		color: var(--ink-2);
+		font-size: var(--step--1);
+	}
+	.three strong {
+		font-size: var(--step-2);
 	}
 	.scope {
 		border-left: 4px solid var(--eau);
