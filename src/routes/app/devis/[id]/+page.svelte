@@ -94,6 +94,17 @@
 	{/each}
 </section>
 
+{#if q.revisions.some((r) => r.state === 'issued')}
+	<section class="panel">
+		<h2>Documents</h2>
+		<p class="small muted">Produits à partir de la dernière version émise (figée). Vous les envoyez vous-même : rien n’est expédié par Prediclean.</p>
+		<div class="actions">
+			<a class="btn" href="/api/quotes/{q.id}/pdf?rev={[...q.revisions].reverse().find((r) => r.state === 'issued')?.rev}">Devis PDF</a>
+			{#if q.siteId}<a class="btn" href="/api/quotes/{q.id}/pdf?doc=cahier">Cahier des charges PDF</a>{/if}
+		</div>
+	</section>
+{/if}
+
 <section class="panel">
 	<h2>Que voulez-vous faire ?</h2>
 	{#if q.status === 'accepted'}

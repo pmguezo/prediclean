@@ -25,13 +25,13 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 				if (p.kind === 'move') {
 					if (!p.contractId || p.newStart === undefined) error(400, 'Déplacement incomplet');
 					if (!p.newDate || p.newDate === p.date) {
-						upsertVisit(b, { contract_id: p.contractId, date: p.date, planned_start: p.newStart, locked: !!p.lock });
+						upsertVisit(b, { contract_id: p.contractId, date: p.date, planned_start: p.newStart, earliest_start: p.lock ? null : p.newStart, locked: !!p.lock });
 					} else {
 						setException(b, p.contractId, { date: p.date, kind: 'move', new_date: p.newDate, new_start: p.lock ? p.newStart : null, note: 'Déplacé depuis le calendrier' });
-						upsertVisit(b, { contract_id: p.contractId, date: p.newDate, planned_start: p.newStart, locked: !!p.lock });
+						upsertVisit(b, { contract_id: p.contractId, date: p.newDate, planned_start: p.newStart, earliest_start: p.lock ? null : p.newStart, locked: !!p.lock });
 					}
 				} else if (p.kind === 'reorder') {
-					for (const o of p.order ?? []) upsertVisit(b, { contract_id: o.contractId, date: p.date, planned_start: o.start });
+					for (const o of p.order ?? []) upsertVisit(b, { contract_id: o.contractId, date: p.date, planned_start: o.start, earliest_start: null });
 				} else if (p.kind === 'lock' || p.kind === 'unlock') {
 					if (!p.contractId) error(400, 'Passage manquant');
 					upsertVisit(b, { contract_id: p.contractId, date: p.date, locked: p.kind === 'lock', ...(p.newStart !== undefined ? { planned_start: p.newStart } : {}) });

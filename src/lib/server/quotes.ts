@@ -321,7 +321,7 @@ export function markSent(b: number, quoteId: number, validUntil?: string | null)
 		issue(rev);
 		run(
 			`UPDATE quote SET status = 'sent', sent_at = COALESCE(sent_at, datetime('now')), valid_until = ?, updated_at = datetime('now') WHERE id = ?`,
-			validUntil ?? q.valid_until ?? addDays(todayParis(), 30), q.id
+			validUntil ?? q.valid_until ?? addDays(todayParis(), getSettings(b).identity.quoteValidityDays), q.id
 		);
 		return quoteView(b, q.id);
 	});

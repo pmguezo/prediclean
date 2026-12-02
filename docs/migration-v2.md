@@ -33,3 +33,10 @@ The only difference is rounding: the vehicle cost is now rounded per day (each d
 ## Rehearsal
 
 The built app was started on a copy of the restored database (port 3499, providers offline). It applied migration 10 with its automatic pre-migration copy, then the browser smoke test (`tests/e2e/v2-smoke.mjs`, demo workspace) passed: quote identity and autosave, double-click sign → 1 accepted quote and 1 contract, quote list and detail with server-recomputed floor, forecasts, dated price change.
+
+## Migration 11 (milestone B)
+
+- `availability_rule`: the owner's weekly pattern is copied from the pilot settings (working days, day start/end, breaks) as a rule effective from `2000-01-01`, for every workspace. Nothing else changes for existing days.
+- New tables `availability_override`, `site_spec`, `day_close`; new columns for per-person bases, visit `earliest_start`/`worker_id`/`outcome_note`, business identity and VAT position (default: franchise en base, 20 % if switched to VAT, quotes valid 30 days).
+- Behaviour change, intended: a visit dragged to a time in the calendar now starts no earlier than that time (the pilot treated it only as an ordering hint; see the characterization tests).
+- Rehearsed on the restored copy together with migration 10; the browser smoke test (milestones A and B) passed on desktop and on a phone viewport.

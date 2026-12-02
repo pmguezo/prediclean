@@ -21,6 +21,8 @@ export interface VisitPatch {
 	contract_id: number;
 	date: string;
 	planned_start?: number | null;
+	/** earliest start chosen by the owner when moving a visit (not locked) */
+	earliest_start?: number | null;
 	locked?: boolean;
 	status?: VisitStatus;
 	actual_minutes?: number | null;
@@ -69,6 +71,7 @@ export function upsertVisit(b: number, p: VisitPatch) {
 		vals.push(v);
 	};
 	if ('planned_start' in p) set('planned_start', p.planned_start === null ? null : nn(p.planned_start, 'Heure'));
+	if ('earliest_start' in p) set('earliest_start', p.earliest_start === null ? null : nn(p.earliest_start, 'Heure'));
 	if ('locked' in p) set('locked', p.locked ? 1 : 0);
 	if (p.status) {
 		if (!['planned', 'completed', 'partial', 'missed', 'cancelled'].includes(p.status)) throw new ValidationError('Statut inconnu.');

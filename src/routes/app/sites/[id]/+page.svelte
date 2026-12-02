@@ -3,6 +3,7 @@
 	import PinPicker from '#lib/components/PinPicker.svelte';
 	import ContractFields from '#lib/components/ContractFields.svelte';
 	import MoneyInput from '#lib/components/MoneyInput.svelte';
+	import SiteSpecEditor from '#lib/components/SiteSpecEditor.svelte';
 	import { newDraft, draftToContract } from '#lib/contract-draft.ts';
 	import { formatDateFr, minutesToHHMM } from '#lib/domain/dates.ts';
 	import { formatEur } from '#lib/domain/money.ts';
@@ -166,6 +167,14 @@
 </div>
 
 {#if err}<p class="notice danger" role="alert">{err}</p>{/if}
+
+<section class="panel block">
+	<details>
+		<summary><h2 class="inline">Cahier des charges et durée</h2></summary>
+		<p class="small muted">Surfaces et équipements visibles : Prediclean en déduit une fourchette de durée (temps unitaires modifiables) et la liste des tâches imprimée sur le devis.</p>
+		<SiteSpecEditor siteId={data.site.id} />
+	</details>
+</section>
 
 <section class="panel block">
 	<div class="row"><h2>Contrats et passages</h2><button class="btn small" onclick={() => (addOpen = !addOpen)}>Ajouter des passages</button></div>
@@ -367,5 +376,9 @@
 	}
 	.row h2 {
 		margin: 0;
+	}
+	h2.inline {
+		display: inline;
+		font-size: var(--step-1);
 	}
 </style>

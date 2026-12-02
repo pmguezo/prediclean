@@ -143,7 +143,7 @@ export function previewMove(b: number, p: { contractId: number; date: ISODate; n
 	const stop = src.input.stops.find((x) => x.id === id);
 	if (!stop) throw new ValidationError('Ce site n’est pas localisé.');
 	if (stop.locked && !p.lock) throw new ValidationError('Ce passage est à heure fixe ou verrouillé : déverrouillez-le avant de le déplacer.');
-	const moved: Stop = { ...stop, plannedStart: p.newStart, fixedStart: p.lock ? p.newStart : null, locked: !!p.lock, meta: { ...stop.meta, explicitOrder: true } };
+	const moved: Stop = { ...stop, plannedStart: p.newStart, earliestStart: p.lock ? null : p.newStart, fixedStart: p.lock ? p.newStart : null, locked: !!p.lock, meta: { ...stop.meta, explicitOrder: true } };
 	if (p.newDate === p.date) {
 		const before = simulateDay(src.input, travel);
 		const stops = orderDay({ ...src.input, stops: src.input.stops.map((x) => (x.id === id ? moved : x)) }, travel);

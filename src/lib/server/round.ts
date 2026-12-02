@@ -4,7 +4,9 @@ import { all, one } from './db/index.ts';
 import { getSettings, type Settings } from './settings.ts';
 import { generateOccurrences, type ExceptionRule } from '#lib/domain/recurrence.ts';
 import { addDays, isoWeekday, type ISODate } from '#lib/domain/dates.ts';
-import { termsByContract, type Term } from './terms.ts';
+import { planVersion, termsByContract, type Term } from './terms.ts';
+import { availabilityResolver } from './availability.ts';
+import type { Loc } from '#lib/domain/schedule.ts';
 import { orderDay, simulateDay, sortStops, type DayInput, type DaySchedule, type Stop, type TravelFn } from '#lib/domain/schedule.ts';
 import { makeLoc, travelEpoch, travelFn } from './geo/travel.ts';
 
@@ -30,6 +32,7 @@ export interface ContractRow {
 	parking_cents: number;
 	other_cents: number;
 	quote_id: number | null;
+	quote_line?: string;
 	promoted_from: number | null;
 	archived_at: string | null;
 	// joined
@@ -61,6 +64,9 @@ export interface VisitRow {
 	actual_other_cents: number | null;
 	actual_revenue_cents: number | null;
 	note: string | null;
+	earliest_start?: number | null;
+	worker_id?: number | null;
+	rates?: string | null;
 }
 
 const CONTRACT_SELECT = `
@@ -184,16 +190,47 @@ export interface DayContext {
 	unlocated: PlannedVisit[];
 }
 
-export function isWorkingDay(s: Settings, businessId: number, date: ISODate): { working: boolean; reason?: string } {
-	if (!s.workingDays.includes(isoWeekday(date))) return { working: false, reason: 'Jour non travaillé dans vos réglages' };
-	const off = one<{ label: string }>(
-		`SELECT label FROM unavailability WHERE business_id = ? AND start_date <= ? AND end_date >= ? LIMIT 1`,
-		businessId,
-		date,
-		date
-	);
-	if (off) return { working: false, reason: `Indisponible : ${off.label}` };
-	return { working: true };
+/** Availability for a date (owner by default): weekly pattern, overrides, absences. */
+export function isWorkingDay(s: Settings, businessId: number, date: ISODate, workerId: number | null = null): { working: boolean; reason?: string } {
+	const a = availabilityFor(businessId, s)(workerId, date);
+	return { working: a.working, reason: a.reason };
+}
+
+// The availability resolver is reused while the plan version is unchanged (rules, overrides,
+// absences and settings all bump it).
+const availMemo = new Map<number, { pv: number; settingsAt: string; fn: ReturnType<typeof availabilityResolver> }>();
+export function availabilityFor(b: number, s?: Settings) {
+	const pv = planVersion(b);
+	const settings = s ?? getSettings(b);
+	const hit = availMemo.get(b);
+	if (hit && hit.pv === pv && hit.settingsAt === settings.updatedAt) return hit.fn;
+	const fn = availabilityResolver(b, settings);
+	availMemo.set(b, { pv, settingsAt: settings.updatedAt, fn });
+	return fn;
+}
+
+/** Unavailable periods between working intervals ("coupures"). Long ones send the worker back to base. */
+export function gapBlocks(intervals: { start: number; end: number }[], home: Loc): Stop[] {
+	const out: Stop[] = [];
+	for (let i = 1; i < intervals.length; i++) {
+		const a = intervals[i - 1].end;
+		const b = intervals[i].start;
+		if (b <= a) continue;
+		const goesHome = b - a >= 90;
+		out.push({
+			id: `block:${i}`,
+			kind: 'break',
+			label: goesHome ? 'Coupure (retour au départ)' : 'Coupure',
+			loc: goesHome ? home : undefined,
+			duration: b - a,
+			windowStart: a,
+			windowEnd: b,
+			fixedStart: a,
+			plannedStart: a,
+			meta: { block: true }
+		});
+	}
+	return out;
 }
 
 export function visitStop(p: PlannedVisit): Stop | null {
@@ -213,6 +250,7 @@ export function visitStop(p: PlannedVisit): Stop | null {
 		windowStart: t.window_start,
 		windowEnd: t.window_end,
 		fixedStart: fixed,
+		earliestStart: fixed === null ? (p.visit?.earliest_start ?? null) : null,
 		locked: locked || t.fixed_start !== null,
 		status: p.isScenario || c.status === 'proposed' || t.scenario ? 'proposed' : 'confirmed',
 		plannedStart: p.visit?.planned_start ?? fixed ?? t.preferred_start ?? null,
@@ -257,7 +295,11 @@ function memoOrder(b: number, input: DayInput, travel: TravelFn): Stop[] {
 	return order;
 }
 
-export function buildDay(businessId: number, date: ISODate, opts: { scenarioId?: number | null; settings?: Settings; visits?: PlannedVisit[]; travel?: TravelFn } = {}): DayContext {
+export function buildDay(
+	businessId: number,
+	date: ISODate,
+	opts: { scenarioId?: number | null; settings?: Settings; visits?: PlannedVisit[]; travel?: TravelFn; workerId?: number | null } = {}
+): DayContext {
 	const s = opts.settings ?? getSettings(businessId);
 	const visits = opts.visits ?? plannedVisits(businessId, date, date, opts.scenarioId ?? null).filter((v) => v.date === date);
 	const stops: Stop[] = [];
@@ -268,17 +310,18 @@ export function buildDay(businessId: number, date: ISODate, opts: { scenarioId?:
 		else unlocated.push(v);
 	}
 	const hasVisits = stops.length > 0;
-	const base = s.base ?? { label: 'Départ', lat: s.regionLat, lng: s.regionLng };
-	const end = s.end ?? base;
-	const w = isWorkingDay(s, businessId, date);
+	const w = availabilityFor(businessId, s)(opts.workerId ?? null, date);
+	const startLoc = makeLoc(w.start.lat, w.start.lng, w.start.label || 'Départ');
+	const endLoc = makeLoc(w.end.lat, w.end.lng, w.end.label || 'Retour');
+	const breaks = w.working ? w.breaks : s.breaks;
 	const input: DayInput = {
 		date,
-		startLoc: makeLoc(base.lat, base.lng, base.label || 'Départ'),
-		endLoc: makeLoc(end.lat, end.lng, end.label || 'Retour'),
-		dayStart: s.dayStart,
-		dayEnd: s.dayEnd,
+		startLoc,
+		endLoc,
+		dayStart: w.working ? w.intervals[0].start : s.dayStart,
+		dayEnd: w.working ? w.intervals[w.intervals.length - 1].end : s.dayEnd,
 		bufferMin: s.bufferMin,
-		stops: [...stops, ...(hasVisits || w.working ? breakStops(s) : [])],
+		stops: [...stops, ...(hasVisits || w.working ? breaks.map((b, i) => ({ id: `break:${i}`, kind: 'break' as const, label: b.label, duration: b.duration, windowStart: b.start, windowEnd: b.end, plannedStart: b.start })) : []), ...(w.working ? gapBlocks(w.intervals, endLoc) : [])],
 		working: w.working,
 		offReason: w.reason
 	};
@@ -286,7 +329,7 @@ export function buildDay(businessId: number, date: ISODate, opts: { scenarioId?:
 	return { input, visits, unlocated };
 }
 
-export function scheduleDay(businessId: number, date: ISODate, opts: { scenarioId?: number | null; travel?: TravelFn; settings?: Settings } = {}) {
+export function scheduleDay(businessId: number, date: ISODate, opts: { scenarioId?: number | null; travel?: TravelFn; settings?: Settings; workerId?: number | null } = {}) {
 	const ctx = buildDay(businessId, date, opts);
 	const sched = simulateDay(ctx.input, opts.travel ?? travelFn(businessId));
 	return { ...ctx, schedule: sched as DaySchedule };

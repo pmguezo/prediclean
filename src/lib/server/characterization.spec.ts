@@ -62,9 +62,8 @@ describe('moves, reorder and locks', () => {
 		const p = previewMove(b, { contractId: cB, date: '2026-12-10', newDate: '2026-12-10', newStart: 900 });
 		expect(p.sameDay).toBe(true);
 		const after = p.after.items.find((i) => i.contractId === cB)!;
-		// pilot behaviour: an unlocked planned start only orders the day; the visit starts
-		// as early as the route allows (finding F-move, fixed in v2 by an earliest-start pin)
-		expect(after.start).toBe(602);
+		// v2: a visit moved to a time starts no earlier than that time (pilot: 602, an ordering hint only)
+		expect(after.start).toBe(900);
 		expect(one(`SELECT 1 FROM visit WHERE contract_id = ? AND date = '2026-12-10'`, cB)).toBeUndefined();
 	});
 	it('previews a move to another day with both days before and after', () => {
@@ -75,12 +74,12 @@ describe('moves, reorder and locks', () => {
 	});
 	it('applying a move to another day writes a move exception and a planned visit', () => {
 		setException(b, cB, { date: '2026-12-17', kind: 'move', new_date: '2026-12-18', new_start: null, note: 'test' });
-		upsertVisit(b, { contract_id: cB, date: '2026-12-18', planned_start: 600, locked: false });
+		upsertVisit(b, { contract_id: cB, date: '2026-12-18', planned_start: 600, earliest_start: 600, locked: false });
 		const dates = plannedVisits(b, '2026-12-14', '2026-12-20').filter((v) => v.contract.id === cB).map((v) => v.date);
 		expect(dates).toEqual(['2026-12-18']);
 		const fri = scheduleDay(b, '2026-12-18');
-		// pilot behaviour: unlocked planned start is an ordering hint only (see F-move)
-		expect(fri.schedule.items.find((i) => i.stop.meta?.contractId === cB)!.start).toBe(540);
+		// v2: the moved-to time is kept as the earliest start (pilot: 540)
+		expect(fri.schedule.items.find((i) => i.stop.meta?.contractId === cB)!.start).toBe(600);
 	});
 	it('a locked visit keeps its pinned time and refuses a move preview without unlock', () => {
 		upsertVisit(b, { contract_id: cC, date: '2026-12-24', planned_start: 700, locked: true });

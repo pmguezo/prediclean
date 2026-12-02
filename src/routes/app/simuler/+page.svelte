@@ -21,6 +21,18 @@
 		init.preset.lat !== null && init.preset.lng !== null ? { label: init.preset.label ?? 'Point choisi', lat: init.preset.lat, lng: init.preset.lng, status: 'ok' } : null
 	);
 	let duration = $state(60);
+	let specEstimate = $state.raw<null | { low: number; high: number; typical: number }>(null);
+	$effect(() => {
+		const id = source === 'site' ? siteId : null;
+		specEstimate = null;
+		if (!id) return;
+		fetch(`/api/sites/${id}/spec`)
+			.then((r) => (r.ok ? r.json() : null))
+			.then((j) => {
+				if (j && j.estimate.typical > 0) specEstimate = j.estimate;
+			})
+			.catch(() => {});
+	});
 	let windowStart = $state(7 * 60);
 	let windowEnd = $state(19 * 60);
 	let fixed = $state(false);
@@ -239,6 +251,9 @@
 			<div class="field">
 				<label for="dur">Durée sur place</label>
 				<div class="unit-input"><input id="dur" type="number" min="5" max="720" step="5" bind:value={duration} /><span class="unit">min</span></div>
+				{#if specEstimate}
+					<p class="small">Cahier des charges : {specEstimate.low} à {specEstimate.high} min. <button type="button" class="btn small ghost" onclick={() => (duration = specEstimate!.typical)}>Utiliser {specEstimate.typical} min</button></p>
+				{/if}
 			</div>
 			<MoneyInput id="sim-sup" label="Fournitures par passage" unit="€ HT" bind:cents={supplies} />
 		</div>

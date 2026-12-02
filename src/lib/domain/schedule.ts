@@ -34,6 +34,8 @@ export interface Stop {
 	windowEnd: number;
 	/** exact start for a pinned appointment / locked visit */
 	fixedStart?: number | null;
+	/** earliest start the owner chose (a visit moved to a time), without locking it */
+	earliestStart?: number | null;
 	locked?: boolean;
 	/** confirmed = part of the baseline; proposed = simulated prospect */
 	status?: 'confirmed' | 'proposed';
@@ -124,10 +126,24 @@ export function simulateDay(input: DayInput, travel: TravelFn): DaySchedule {
 	let depart: number | null = null;
 	let firstLegSeen = false;
 
-	for (const stop of input.stops) {
+	// "Coupure" blocks (unavailable periods between working intervals) only matter between
+	// visits: before the first visit they just move the day's start, after the last one they are ignored.
+	const isBlock = (s: Stop) => s.kind === 'break' && s.meta?.block === true;
+	const firstVisit = input.stops.findIndex((s) => s.kind === 'visit');
+	let lastVisit = -1;
+	input.stops.forEach((s, i) => {
+		if (s.kind === 'visit') lastVisit = i;
+	});
+	for (let idx = 0; idx < input.stops.length; idx++) {
+		const stop = input.stops[idx];
+		if (isBlock(stop) && (firstVisit === -1 || idx < firstVisit)) {
+			t = Math.max(t, stop.windowEnd);
+			continue;
+		}
+		if (isBlock(stop) && idx > lastVisit) continue;
 		let leg: Leg | null = null;
 		let from: Loc | null = null;
-		if (stop.kind === 'visit' && stop.loc) {
+		if (stop.loc) {
 			if (stop.loc.key !== loc.key) {
 				leg = travel(loc, stop.loc);
 				from = loc;
@@ -149,14 +165,16 @@ export function simulateDay(input: DayInput, travel: TravelFn): DaySchedule {
 			firstLegSeen = true;
 		}
 		if (depart === null && stop.kind === 'visit') depart = t;
-		let start = Math.max(arrive, stop.windowStart);
+		let start = Math.max(arrive, stop.windowStart, stop.earliestStart ?? 0);
 		if (stop.fixedStart !== undefined && stop.fixedStart !== null) {
 			if (arrive > stop.fixedStart) {
 				conflicts.push({
-					kind: 'fixed',
+					kind: isBlock(stop) ? 'day_end' : 'fixed',
 					stopId: stop.id,
 					excessMin: arrive - stop.fixedStart,
-					message: `Arrivée prévue à ${hhmm(arrive)} pour un rendez-vous fixé à ${hhmm(stop.fixedStart)} (${stop.label}).`
+					message: isBlock(stop)
+						? `Coupure à partir de ${hhmm(stop.fixedStart)} : vous ne seriez de retour qu’à ${hhmm(arrive)}, pendant une période où vous n’êtes pas disponible.`
+						: `Arrivée prévue à ${hhmm(arrive)} pour un rendez-vous fixé à ${hhmm(stop.fixedStart)} (${stop.label}).`
 				});
 			}
 			start = Math.max(arrive, stop.fixedStart);
@@ -205,8 +223,8 @@ export function simulateDay(input: DayInput, travel: TravelFn): DaySchedule {
 		if (stop.kind === 'visit') {
 			t += input.bufferMin;
 			bufferMin += input.bufferMin;
-			loc = stop.loc ?? loc;
 		}
+		loc = stop.loc ?? loc;
 	}
 
 	let legOut: Leg | null = null;
@@ -225,7 +243,16 @@ export function simulateDay(input: DayInput, travel: TravelFn): DaySchedule {
 		}
 	}
 	const dep = depart ?? input.dayStart;
-	if (hasVisits && t > input.dayEnd) {
+	// the first unavailable period after the last visit ends the working interval
+	const trailing = input.stops.find((st, i) => i > lastVisit && isBlock(st));
+	if (hasVisits && trailing && t > trailing.windowStart) {
+		conflicts.push({
+			kind: 'day_end',
+			stopId: trailing.id,
+			excessMin: t - trailing.windowStart,
+			message: `Retour prévu à ${hhmm(t)}, après le début de votre coupure (${hhmm(trailing.windowStart)}).`
+		});
+	} else if (hasVisits && t > input.dayEnd) {
 		conflicts.push({
 			kind: 'day_end',
 			excessMin: t - input.dayEnd,

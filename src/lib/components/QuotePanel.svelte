@@ -4,6 +4,7 @@
 	import { computePriceFloor, checkPrice, PricingError, type BillingMode } from '#lib/domain/pricing.ts';
 	import { formatEur, formatEurShort, formatKm, formatMinutes, formatSignedMinutes, formatPct } from '#lib/domain/money.ts';
 	import { formatDateFr, minutesToHHMM, partOfDay, WEEKDAY_LABELS } from '#lib/domain/dates.ts';
+	import { occurrencesPerYear } from '#lib/domain/recurrence.ts';
 	import type { OptionView, SimResult, LegView, RecurringCheck } from '#lib/server/simulate.ts';
 
 	let {
@@ -41,6 +42,89 @@
 	let price = $state<number | null>(null);
 	let frequency = $state<'weekly' | 'once'>('weekly');
 	let intervalWeeks = $state(1);
+	// the main line can come back on several weekdays (e.g. Monday and Thursday)
+	let mainDays = $state<number[]>(untrack(() => [option.weekday]));
+	const multiDay = $derived(frequency === 'weekly' && (mainDays.length > 1 || intervalWeeks > 1));
+	// additional lines of the same offer: bin duty, monthly deep clean, another weekly pattern
+	type Extra = {
+		key: string;
+		kind: 'bins' | 'deep' | 'weekly';
+		label: string;
+		weekdays: number[];
+		intervalWeeks: number;
+		nth: number;
+		nthWeekday: number;
+		fixed: number | null;
+		duration: number;
+		mode: BillingMode;
+		price: number | null;
+		free: boolean;
+		check: RecurringCheck | null;
+		loading: boolean;
+		error: string;
+	};
+	let extras = $state<Extra[]>([]);
+	let horizonExtra = $state(13);
+	function addExtra(kind: Extra['kind']) {
+		const n = extras.length + 2;
+		extras = [
+			...extras,
+			kind === 'bins'
+				? { key: `l${n}`, kind, label: 'Sortie et rentrée des conteneurs', weekdays: [option.weekday], intervalWeeks: 1, nth: 1, nthWeekday: option.weekday, fixed: 7 * 60, duration: 15, mode: 'per_visit', price: null, free: false, check: null, loading: false, error: '' }
+				: kind === 'deep'
+					? { key: `l${n}`, kind, label: 'Nettoyage approfondi mensuel', weekdays: [], intervalWeeks: 1, nth: 1, nthWeekday: option.weekday, fixed: null, duration: 120, mode: 'per_visit', price: null, free: false, check: null, loading: false, error: '' }
+					: { key: `l${n}`, kind, label: 'Passage supplémentaire', weekdays: [option.weekday], intervalWeeks: 2, nth: 1, nthWeekday: option.weekday, fixed: null, duration: option.onSiteMin, mode: 'per_visit', price: null, free: false, check: null, loading: false, error: '' }
+		];
+	}
+	function extraRecurrence(x: Extra) {
+		return x.kind === 'deep' ? { kind: 'monthly_nth', nth: x.nth, weekday: x.nthWeekday } : { kind: 'weekly', weekdays: x.weekdays, intervalWeeks: x.intervalWeeks };
+	}
+	async function checkExtra(i: number) {
+		const x = extras[i];
+		x.loading = true;
+		x.error = '';
+		try {
+			const res = await fetch('/api/simulate/recurring', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({
+					...request,
+					durationMin: x.duration,
+					fixedStart: x.fixed,
+					windowStart: x.fixed ?? request.windowStart,
+					windowEnd: x.fixed !== null ? Math.min(1440, x.fixed + x.duration + 30) : request.windowEnd,
+					recurrence: extraRecurrence(x),
+					startDate: option.date,
+					horizonWeeks: x.kind === 'deep' ? Math.max(26, horizonExtra) : horizonExtra,
+					assumptions: currentAssumptions(),
+					suppliesCents: x.kind === 'bins' ? 0 : supplies,
+					parkingCents: 0,
+					otherCents: 0
+				})
+			});
+			const j = await res.json();
+			if (!res.ok) x.error = j.message ?? 'Vérification impossible';
+			else x.check = j;
+		} finally {
+			x.loading = false;
+		}
+	}
+	const perMonth = (rec: object, start: string) => occurrencesPerYear(rec as never, start) / 12;
+	const monthlyTotal = $derived.by(() => {
+		let total = 0;
+		let unknown = 0;
+		const mainRec = frequency === 'once' ? null : { kind: 'weekly', weekdays: mainDays, intervalWeeks };
+		const add = (m: BillingMode, p: number | null, f: boolean, rec: object | null, dur: number) => {
+			if (f) return;
+			if (p === null) return unknown++;
+			if (!rec) return;
+			const vpm = perMonth(rec, option.date);
+			total += m === 'monthly' ? p : m === 'hourly' ? Math.round((p * dur) / 60) * vpm : p * vpm;
+		};
+		add(mode, price, free, mainRec, option.onSiteMin);
+		for (const x of extras) add(x.mode, x.price, x.free, extraRecurrence(x), x.duration);
+		return { cents: Math.round(total), unknown };
+	});
 	let untilDate = $state('');
 	let horizon = $state(8);
 	let recurring = $state<RecurringCheck | null>(null);
@@ -112,7 +196,7 @@
 			return { ok: false as const, message: e instanceof PricingError ? e.message : 'Hypothèse invalide' };
 		}
 	});
-	const visitsPerYear = $derived(frequency === 'once' ? 1 : Math.round(52 / Math.max(1, intervalWeeks)));
+	const visitsPerYear = $derived(frequency === 'once' ? 1 : Math.round((52 * mainDays.length) / Math.max(1, intervalWeeks)));
 	const visitsPerMonth = $derived(visitsPerYear / 12);
 	const check = $derived.by(() => {
 		if (!result.ok || price === null) return null;
@@ -188,7 +272,7 @@
 				body: JSON.stringify({
 					...request,
 					fixedStart: request.fixedStart ?? null,
-					recurrence: { kind: 'weekly', weekdays: [option.weekday], intervalWeeks },
+					recurrence: { kind: 'weekly', weekdays: mainDays, intervalWeeks },
 					startDate: option.date,
 					horizonWeeks: horizon,
 					assumptions: currentAssumptions(),
@@ -216,6 +300,19 @@
 		};
 	}
 
+	// scope of the site, shown beside the price while editing
+	let scope = $state.raw<null | { low: number; high: number; tasks: number; periodic: number }>(null);
+	$effect(() => {
+		const id = target.siteId;
+		if (!id) return;
+		fetch(`/api/sites/${id}/spec`)
+			.then((r) => (r.ok ? r.json() : null))
+			.then((j) => {
+				if (j && (j.estimate.lines.length || j.spec.tasks.length)) scope = { low: j.estimate.low, high: j.estimate.high, tasks: j.spec.tasks.length, periodic: j.spec.periodic.length };
+			})
+			.catch(() => {});
+	});
+
 	// ---- persistent quote: created at the first UI action, then saved as a draft revision
 	const clientKey = typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `q-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 	let quote = $state<{ id: number; ref: string | null; rev: number; status: string; revision: { state: string; floorCents: number | null; lines: { floor: { floorCents: number } | null; floorNote: string | null }[] } } | null>(
@@ -232,7 +329,7 @@
 		const fixedStart = (request.fixedStart as number | null) ?? null;
 		return {
 			key: 'main',
-			recurrence: frequency === 'once' ? { kind: 'once', date: option.date } : { kind: 'weekly', weekdays: [option.weekday], intervalWeeks },
+			recurrence: frequency === 'once' ? { kind: 'once', date: option.date } : { kind: 'weekly', weekdays: mainDays, intervalWeeks },
 			start_date: option.date,
 			end_date: frequency === 'once' ? option.date : untilDate || null,
 			duration_min: option.onSiteMin,
@@ -247,8 +344,30 @@
 			supplies_cents: supplies,
 			parking_cents: parking ?? 0,
 			other_cents: other ?? 0,
-			token: option.token
+			token: multiDay && recurring?.token ? recurring.token : option.token
 		};
+	}
+	function extraLines() {
+		return extras.map((x) => ({
+			key: x.key,
+			label: x.label,
+			recurrence: extraRecurrence(x),
+			start_date: option.date,
+			end_date: untilDate || null,
+			duration_min: x.duration,
+			window_start: x.fixed ?? request.windowStart,
+			window_end: x.fixed !== null ? Math.min(1440, x.fixed + x.duration + 30) : request.windowEnd,
+			fixed_start: x.fixed,
+			preferred_start: x.check?.typicalStart ?? null,
+			billing_mode: x.mode,
+			price_cents: x.free ? 0 : x.price,
+			price_status: x.free ? 'free' : x.price === null ? 'missing' : 'set',
+			proration: 'full',
+			supplies_cents: x.kind === 'bins' ? 0 : supplies,
+			parking_cents: 0,
+			other_cents: 0,
+			token: x.check?.token ?? null
+		}));
 	}
 
 	async function call(url: string, method: string, payload: unknown, key?: string) {
@@ -284,7 +403,7 @@
 				title: target.label,
 				target: { siteId: target.siteId, prospectId: target.prospectId, lat: target.lat, lng: target.lng, label: target.label, address: target.address },
 				customer: target.needsSite && customerName ? { name: customerName, kind: 'syndic' } : null,
-				lines: [line()],
+				lines: [line(), ...extraLines()],
 				assumptions: currentAssumptions(),
 				inputs: { sentence, recurring, frequency, intervalWeeks },
 				valid_until: validUntil || null
@@ -300,7 +419,7 @@
 	let timer: ReturnType<typeof setTimeout> | null = null;
 	const quoteId = $derived(quote?.id ?? null);
 	$effect(() => {
-		void [price, free, mode, frequency, intervalWeeks, untilDate, proration, supplies, parking, other, hourly, perKmText, marginPct, ohHour, ohVisit, paidWaiting, customerName];
+		void [price, free, mode, frequency, intervalWeeks, untilDate, proration, supplies, parking, other, hourly, perKmText, marginPct, ohHour, ohVisit, paidWaiting, customerName, JSON.stringify(extras.map((x) => [x.price, x.free, x.mode, x.duration, x.fixed, x.weekdays, x.nth, x.nthWeekday, x.intervalWeeks, x.label, !!x.check])), mainDays.join(), recurring?.token];
 		if (!quoteId || untrack(() => quote?.status) === 'accepted') return;
 		if (timer) clearTimeout(timer);
 		timer = setTimeout(() => saveDraft().catch(() => {}), 900);
@@ -503,6 +622,13 @@
 		{/if}
 	</details>
 
+	<div class="scope small">
+		<strong>Prestation :</strong>
+		{#if scope}{scope.tasks} tâche(s) par passage{scope.periodic ? `, ${scope.periodic} périodique(s)` : ''} ; durée estimée {scope.low}–{scope.high} min, simulée à {option.onSiteMin} min{option.onSiteMin < scope.low || option.onSiteMin > scope.high ? ' (hors estimation : vérifiez)' : ''}.
+		{:else}pas encore de cahier des charges pour ce site{#if target.siteId} : <a href="/app/sites/{target.siteId}">le décrire</a>{/if}.{/if}
+		<strong>Réalisé par :</strong> vous.
+	</div>
+
 	<h3>Votre prix</h3>
 	<fieldset class="modes">
 		<legend class="visually-hidden">Mode de facturation</legend>
@@ -519,11 +645,18 @@
 		<div class="field">
 			<label for="q-freq">Fréquence</label>
 			<select id="q-freq" bind:value={frequency}>
-				<option value="weekly">Chaque {weekday}</option>
+				<option value="weekly">Chaque semaine (ou toutes les N semaines)</option>
 				<option value="once">Une seule fois, le {formatDateFr(option.date, { day: 'numeric', month: 'long' })}</option>
 			</select>
 		</div>
 		{#if frequency === 'weekly'}
+			<fieldset class="mdays">
+				<legend class="small">Jours de passage</legend>
+				{#each WEEKDAY_LABELS as d, i (d)}
+					<label class="chip"><input type="checkbox" value={i + 1} bind:group={mainDays} disabled={i + 1 === option.weekday} /> {d.slice(0, 3)}</label>
+				{/each}
+				{#if multiDay}<p class="small muted">Plusieurs jours ou un rythme espacé : vérifiez les dates ci-dessous, le prix minimum du devis utilisera la moyenne vérifiée.</p>{/if}
+			</fieldset>
 			<div class="field">
 				<label for="q-until">Jusqu’au (facultatif)</label>
 				<input id="q-until" type="date" min={option.date} bind:value={untilDate} />
@@ -603,6 +736,61 @@
 				</details>
 			{/if}
 		</details>
+	{/if}
+
+	<h3>Autres prestations du même devis</h3>
+	<p class="small muted">Sortie des poubelles à heure fixe, nettoyage approfondi mensuel, passage un jour sur deux… Chaque ligne est vérifiée sur les dates réelles de votre tournée.</p>
+	<div class="row">
+		<button class="btn small" onclick={() => addExtra('bins')}>+ Sortie des poubelles</button>
+		<button class="btn small" onclick={() => addExtra('deep')}>+ Nettoyage mensuel</button>
+		<button class="btn small" onclick={() => addExtra('weekly')}>+ Autre passage régulier</button>
+		<label class="small" for="q-hx">Vérifier sur</label>
+		<div class="unit-input hx"><input id="q-hx" type="number" min="4" max="52" bind:value={horizonExtra} /><span class="unit">semaines</span></div>
+	</div>
+	{#each extras as x, i (x.key)}
+		<div class="extra">
+			<div class="row">
+				<input type="text" aria-label="Libellé de la prestation" bind:value={x.label} />
+				<button class="btn small ghost" onclick={() => (extras = extras.filter((_, k) => k !== i))}>retirer</button>
+			</div>
+			<div class="row">
+				{#if x.kind === 'deep'}
+					<label class="small" for="x-nth-{i}">Le</label>
+					<select id="x-nth-{i}" bind:value={x.nth}><option value={1}>premier</option><option value={2}>deuxième</option><option value={3}>troisième</option><option value={4}>quatrième</option><option value={-1}>dernier</option></select>
+					<select aria-label="Jour" bind:value={x.nthWeekday}>{#each WEEKDAY_LABELS as d, k (d)}<option value={k + 1}>{d}</option>{/each}</select>
+					<span class="small">du mois</span>
+				{:else}
+					{#each WEEKDAY_LABELS as d, k (d)}<label class="chip"><input type="checkbox" value={k + 1} bind:group={x.weekdays} /> {d.slice(0, 3)}</label>{/each}
+					<label class="small" for="x-iv-{i}">toutes les</label>
+					<input id="x-iv-{i}" class="tiny" type="number" min="1" max="8" bind:value={x.intervalWeeks} /><span class="small">sem.</span>
+				{/if}
+			</div>
+			<div class="row">
+				<label class="small" for="x-d-{i}">Durée</label><input id="x-d-{i}" class="tiny" type="number" min="5" max="720" bind:value={x.duration} /><span class="small">min</span>
+				<label class="small"><input type="checkbox" checked={x.fixed !== null} onchange={(e) => (x.fixed = (e.target as HTMLInputElement).checked ? 420 : null)} /> heure fixe</label>
+				{#if x.fixed !== null}<input class="tiny" type="time" aria-label="Heure fixe" value={minutesToHHMM(x.fixed)} onchange={(e) => { const [h, m] = (e.target as HTMLInputElement).value.split(':').map(Number); x.fixed = h * 60 + m; }} />{/if}
+				<button class="btn small" disabled={x.loading} onclick={() => checkExtra(i)}>{x.loading ? 'Vérification…' : 'Vérifier les dates'}</button>
+			</div>
+			{#if x.error}<p class="small notice danger">{x.error}</p>{/if}
+			{#if x.check}
+				<p class="small">
+					{x.check.feasibleCount}/{x.check.occurrences.length} dates possibles sur {x.check.horizonWeeks} semaines.
+					{#if x.check.avgFloorCents !== null}Minimum : {formatEur(x.check.avgFloorCents)} pour un passage typique{#if x.check.expensive}, {formatEur(x.check.expensive.floorCents)} pour le plus cher ({formatDateFr(x.check.expensive.date)}){/if}.{/if}
+					{#if x.check.exceptions.length}<br /><strong>Dates impossibles :</strong> {x.check.exceptions.map((e) => `${formatDateFr(e.date, { day: 'numeric', month: 'short' })} (${e.reason})`).join(', ')}{/if}
+				</p>
+			{/if}
+			<div class="row">
+				<select aria-label="Facturation de la ligne" bind:value={x.mode}><option value="per_visit">par passage</option><option value="hourly">à l’heure</option><option value="monthly">par mois</option></select>
+				<MoneyInput id="x-p-{i}" label="Prix HT" bind:cents={x.price} allowEmpty />
+				<label class="small"><input type="checkbox" bind:checked={x.free} /> gratuit</label>
+			</div>
+		</div>
+	{/each}
+	{#if extras.length || multiDay}
+		<p class="total-month">
+			Total estimé : <strong>{formatEur(monthlyTotal.cents)} HT par mois</strong> (≈ {formatEur(monthlyTotal.cents * 12)} par an)
+			{#if monthlyTotal.unknown}<span class="small muted"> · {monthlyTotal.unknown} ligne(s) sans prix non comptée(s)</span>{/if}
+		</p>
 	{/if}
 
 	<h3>Et maintenant ?</h3>
@@ -764,6 +952,53 @@
 		flex-wrap: wrap;
 		gap: 0.6rem;
 		align-items: center;
+	}
+	.scope {
+		border-left: 4px solid var(--eau);
+		padding: 0.4rem 0.7rem;
+		background: var(--surface-2);
+		margin-top: 1rem;
+	}
+	.mdays {
+		border: 0;
+		padding: 0;
+		margin: 0 0 0.6rem;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.3rem 0.6rem;
+		grid-column: 1 / -1;
+	}
+	.chip {
+		display: inline-flex;
+		gap: 0.25rem;
+		align-items: center;
+		font-weight: 500;
+		text-transform: capitalize;
+	}
+	.extra {
+		border: 1px dashed var(--line-strong);
+		border-radius: var(--radius-m);
+		padding: 0.6rem;
+		margin: 0.5rem 0;
+		display: grid;
+		gap: 0.4rem;
+	}
+	.extra input[type='text'] {
+		flex: 1 1 14rem;
+	}
+	.extra select {
+		width: auto;
+	}
+	.tiny {
+		width: 5rem !important;
+	}
+	.hx {
+		width: 9rem;
+	}
+	.total-month {
+		background: var(--eau-soft);
+		padding: 0.5rem 0.75rem;
+		border-radius: var(--radius-m);
 	}
 	.sent {
 		display: inline-flex;
