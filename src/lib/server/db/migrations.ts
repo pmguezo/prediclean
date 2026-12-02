@@ -692,5 +692,111 @@ CREATE TRIGGER pv_unav_ins AFTER INSERT ON unavailability BEGIN UPDATE business 
 CREATE TRIGGER pv_unav_del AFTER DELETE ON unavailability BEGIN UPDATE business SET plan_version = plan_version + 1 WHERE id = OLD.business_id; END;
 CREATE TRIGGER pv_settings_upd AFTER UPDATE ON settings BEGIN UPDATE business SET plan_version = plan_version + 1 WHERE id = NEW.business_id; END;
 `
+	},
+	{
+		id: 11,
+		name: 'v2 solo week: availability rules and overrides, site specs, day close, earliest-start pins, business identity',
+		sql: `
+-- Working patterns per person, effective-dated, several intervals per weekday (split shifts).
+CREATE TABLE availability_rule (
+  id INTEGER PRIMARY KEY,
+  business_id INTEGER NOT NULL REFERENCES business(id) ON DELETE CASCADE,
+  worker_id INTEGER NOT NULL REFERENCES worker(id) ON DELETE CASCADE,
+  effective_from TEXT NOT NULL,
+  weekday INTEGER NOT NULL CHECK (weekday BETWEEN 1 AND 7),
+  intervals TEXT NOT NULL DEFAULT '[]',
+  breaks TEXT NOT NULL DEFAULT '[]',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (worker_id, effective_from, weekday)
+);
+CREATE INDEX availability_rule_worker ON availability_rule(worker_id, effective_from);
+-- One-off changes for one date: day off, or different hours.
+CREATE TABLE availability_override (
+  id INTEGER PRIMARY KEY,
+  business_id INTEGER NOT NULL REFERENCES business(id) ON DELETE CASCADE,
+  worker_id INTEGER NOT NULL REFERENCES worker(id) ON DELETE CASCADE,
+  date TEXT NOT NULL,
+  intervals TEXT NOT NULL DEFAULT '[]',
+  reason TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (worker_id, date)
+);
+-- Per-person start/end locations (NULL = the business base).
+ALTER TABLE worker ADD COLUMN base_label TEXT;
+ALTER TABLE worker ADD COLUMN base_lat REAL;
+ALTER TABLE worker ADD COLUMN base_lng REAL;
+ALTER TABLE worker ADD COLUMN end_label TEXT;
+ALTER TABLE worker ADD COLUMN end_lat REAL;
+ALTER TABLE worker ADD COLUMN end_lng REAL;
+INSERT INTO availability_rule (business_id, worker_id, effective_from, weekday, intervals, breaks)
+SELECT s.business_id, w.id, '2000-01-01', d.value,
+  json_array(json_object('start', s.day_start, 'end', s.day_end)), s.breaks
+FROM settings s JOIN worker w ON w.business_id = s.business_id AND w.is_owner = 1, json_each(s.working_days) d;
+
+-- A moved visit keeps the time it was moved to as its earliest start (not only an ordering hint).
+ALTER TABLE visit ADD COLUMN earliest_start INTEGER;
+ALTER TABLE visit ADD COLUMN outcome_note TEXT;
+ALTER TABLE visit ADD COLUMN worker_id INTEGER REFERENCES worker(id) ON DELETE SET NULL;
+
+-- Short service specification per site, versioned.
+CREATE TABLE site_spec (
+  id INTEGER PRIMARY KEY,
+  business_id INTEGER NOT NULL REFERENCES business(id) ON DELETE CASCADE,
+  site_id INTEGER NOT NULL REFERENCES site(id) ON DELETE CASCADE,
+  version INTEGER NOT NULL,
+  data TEXT NOT NULL,
+  source TEXT NOT NULL DEFAULT 'manuel',
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (site_id, version)
+);
+
+-- Day close: one row per worker and date, versioned (a correction adds a version).
+CREATE TABLE day_close (
+  id INTEGER PRIMARY KEY,
+  business_id INTEGER NOT NULL REFERENCES business(id) ON DELETE CASCADE,
+  worker_id INTEGER NOT NULL REFERENCES worker(id) ON DELETE CASCADE,
+  vehicle_id INTEGER,
+  date TEXT NOT NULL,
+  version INTEGER NOT NULL DEFAULT 1,
+  superseded_at TEXT,
+  closed_at TEXT NOT NULL DEFAULT (datetime('now')),
+  closed_by TEXT,
+  reason TEXT,
+  worker_minutes INTEGER,
+  travel_minutes INTEGER,
+  travel_minutes_basis TEXT NOT NULL DEFAULT 'estimated',
+  vehicle_meters INTEGER,
+  vehicle_meters_basis TEXT NOT NULL DEFAULT 'estimated',
+  return_minutes INTEGER,
+  return_meters INTEGER,
+  purchases TEXT NOT NULL DEFAULT '[]',
+  handoffs TEXT,
+  notes TEXT,
+  rates TEXT NOT NULL,
+  plan TEXT NOT NULL,
+  UNIQUE (worker_id, date, version)
+);
+CREATE INDEX day_close_date ON day_close(business_id, date);
+
+-- Business identity for documents and VAT position.
+ALTER TABLE settings ADD COLUMN legal_name TEXT;
+ALTER TABLE settings ADD COLUMN legal_form TEXT;
+ALTER TABLE settings ADD COLUMN siret TEXT;
+ALTER TABLE settings ADD COLUMN legal_address TEXT;
+ALTER TABLE settings ADD COLUMN vat_regime TEXT NOT NULL DEFAULT 'franchise';
+ALTER TABLE settings ADD COLUMN vat_rate_bp INTEGER NOT NULL DEFAULT 2000;
+ALTER TABLE settings ADD COLUMN vat_number TEXT;
+ALTER TABLE settings ADD COLUMN insurance TEXT;
+ALTER TABLE settings ADD COLUMN quote_validity_days INTEGER NOT NULL DEFAULT 30;
+ALTER TABLE settings ADD COLUMN payment_terms TEXT;
+ALTER TABLE settings ADD COLUMN productivity TEXT;
+
+CREATE TRIGGER pv_avail_ins AFTER INSERT ON availability_rule BEGIN UPDATE business SET plan_version = plan_version + 1 WHERE id = NEW.business_id; END;
+CREATE TRIGGER pv_avail_del AFTER DELETE ON availability_rule BEGIN UPDATE business SET plan_version = plan_version + 1 WHERE id = OLD.business_id; END;
+CREATE TRIGGER pv_avail_upd AFTER UPDATE ON availability_rule BEGIN UPDATE business SET plan_version = plan_version + 1 WHERE id = NEW.business_id; END;
+CREATE TRIGGER pv_ovr_ins AFTER INSERT ON availability_override BEGIN UPDATE business SET plan_version = plan_version + 1 WHERE id = NEW.business_id; END;
+CREATE TRIGGER pv_ovr_del AFTER DELETE ON availability_override BEGIN UPDATE business SET plan_version = plan_version + 1 WHERE id = OLD.business_id; END;
+CREATE TRIGGER pv_ovr_upd AFTER UPDATE ON availability_override BEGIN UPDATE business SET plan_version = plan_version + 1 WHERE id = NEW.business_id; END;
+`
 	}
 ];
