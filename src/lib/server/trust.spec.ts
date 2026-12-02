@@ -104,8 +104,8 @@ describe('history stays stable', () => {
 		upsertVisit(b, { contract_id: c, date: '2026-12-01', status: 'completed', actual_minutes: 60, actual_meters: 10000, actual_revenue_cents: 5000 });
 		const decActual = actualTotals(b, '2026-12-01', '2026-12-01');
 		const decPlan = planTotals(b, '2026-12-01', '2026-12-31', null, { today: '2026-12-02' }).totals;
-		updateSettings(b, { hourlyValueCents: 3000 }, { effectiveFrom: '2027-01-01' });
-		updateContract(b, c, { price_cents: 5500, effective_from: '2027-01-01' });
+		updateSettings(b, { hourlyValueCents: 3000 }, { effectiveFrom: '2027-01-01', reason: 'Tarif 2027' });
+		updateContract(b, c, { price_cents: 5500, effective_from: '2027-01-01', reason: 'Tarif 2027' });
 		expect(actualTotals(b, '2026-12-01', '2026-12-01')).toEqual(decActual);
 		const after = planTotals(b, '2026-12-01', '2026-12-31', null, { today: '2026-12-02' }).totals;
 		expect(after).toEqual(decPlan);

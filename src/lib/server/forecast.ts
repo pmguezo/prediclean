@@ -12,6 +12,7 @@ import { assumptionResolver, type EconomicAssumptions } from './terms.ts';
 import { endOfMonth, startOfMonth, todayParis, type ISODate } from '#lib/domain/dates.ts';
 import { ValidationError } from './errors.ts';
 import { PRORATION_LABELS } from '#lib/domain/billing.ts';
+import { purchasesBetween } from './dayclose.ts';
 
 export interface Totals {
 	visits: number;
@@ -184,7 +185,8 @@ interface VisitActualRow {
 export function actualTotals(b: number, from: ISODate, to: ISODate): Totals & { estimateRevenueCents: number; estimateMinutes: number; estimatedRates: number; actualFields: number; estimatedFields: number } {
 	const s = getSettings(b);
 	const assume = assumptionResolver(b, economicSnapshot(s));
-	const rows = all<VisitActualRow>(`SELECT * FROM visit WHERE business_id = ? AND status IN ('completed', 'partial') AND date BETWEEN ? AND ?`, b, from, to);
+	// missed visits count too: their travel is zero but a forfait allocation may still be earned
+	const rows = all<VisitActualRow>(`SELECT * FROM visit WHERE business_id = ? AND status IN ('completed', 'partial', 'missed') AND date BETWEEN ? AND ?`, b, from, to);
 	const t = zero();
 	let estRev = 0;
 	let estMin = 0;
@@ -223,6 +225,7 @@ export function actualTotals(b: number, from: ISODate, to: ISODate): Totals & { 
 		estRev += r.est_revenue_cents ?? 0;
 		estMin += r.est_minutes ?? 0;
 	}
+	t.otherCents += purchasesBetween(b, from, to);
 	return { ...close(t), estimateRevenueCents: estRev, estimateMinutes: estMin, estimatedRates, actualFields, estimatedFields };
 }
 
