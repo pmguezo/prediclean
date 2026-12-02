@@ -566,6 +566,7 @@
 					<ProspectCard
 						hit={selectedHit}
 						templates={data.templates}
+						workingDays={data.settings.workingDays}
 						sender={{ ...data.settings.sender, fallbackName: data.user.name }}
 						{syndicStats}
 						onsaved={() => {}}

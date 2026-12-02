@@ -957,5 +957,67 @@ ALTER TABLE settings ADD COLUMN labour_rules TEXT NOT NULL DEFAULT '{"dailyMax":
 CREATE TRIGGER pv_offer_upd AFTER UPDATE ON offer BEGIN UPDATE business SET plan_version = plan_version + 1 WHERE id = NEW.business_id; END;
 CREATE TRIGGER pv_crew_upd AFTER UPDATE ON crew BEGIN UPDATE business SET plan_version = plan_version + 1 WHERE id = NEW.business_id; END;
 `
+	},
+	{
+		id: 14,
+		name: 'v2 discovery: buyer contacts with provenance, suppression list, approvals, prospect next actions and dated events, grouped offers',
+		sql: `
+-- Public business contact points found for a buyer establishment (generic mailbox, business phone,
+-- contact form). One row per channel and value, with where and when it was found.
+CREATE TABLE buyer_contact (
+  id INTEGER PRIMARY KEY,
+  siret TEXT NOT NULL,
+  channel TEXT NOT NULL CHECK (channel IN ('email','phone','form','website')),
+  value TEXT NOT NULL,
+  source TEXT NOT NULL,
+  source_url TEXT,
+  found_at TEXT NOT NULL DEFAULT (datetime('now')),
+  branch_match TEXT NOT NULL DEFAULT 'unknown' CHECK (branch_match IN ('matched','head_office','ambiguous','unknown','wrong')),
+  verification TEXT NOT NULL DEFAULT 'unverified',
+  note TEXT,
+  UNIQUE (siret, channel, value)
+);
+CREATE INDEX buyer_contact_siret ON buyer_contact(siret);
+-- Discovery attempts (so a buyer is not re-fetched too often) and their outcome.
+CREATE TABLE contact_lookup (
+  siret TEXT PRIMARY KEY,
+  at TEXT NOT NULL DEFAULT (datetime('now')),
+  status TEXT NOT NULL,
+  website TEXT,
+  detail TEXT
+);
+-- Business-level decisions: approved contact for a buyer (reused across its sites), rejected ones.
+CREATE TABLE contact_decision (
+  business_id INTEGER NOT NULL REFERENCES business(id) ON DELETE CASCADE,
+  contact_id INTEGER NOT NULL REFERENCES buyer_contact(id) ON DELETE CASCADE,
+  decision TEXT NOT NULL CHECK (decision IN ('approved','rejected')),
+  at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (business_id, contact_id)
+);
+-- Suppression list: an address or number that must never be used again (opposition, request).
+CREATE TABLE contact_suppression (
+  id INTEGER PRIMARY KEY,
+  business_id INTEGER REFERENCES business(id) ON DELETE CASCADE,
+  value_hash TEXT NOT NULL,
+  reason TEXT,
+  at TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (business_id, value_hash)
+);
+ALTER TABLE prospect ADD COLUMN next_action TEXT;
+ALTER TABLE prospect ADD COLUMN next_action_date TEXT;
+ALTER TABLE prospect ADD COLUMN website TEXT;
+-- Dated events on a prospect, verified or estimated: meeting, tender, renewal, assemblée générale.
+CREATE TABLE prospect_event (
+  id INTEGER PRIMARY KEY,
+  business_id INTEGER NOT NULL REFERENCES business(id) ON DELETE CASCADE,
+  prospect_id INTEGER NOT NULL REFERENCES prospect(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL,
+  date TEXT NOT NULL,
+  certainty TEXT NOT NULL CHECK (certainty IN ('verified','estimated')),
+  source TEXT,
+  note TEXT
+);
+ALTER TABLE quote ADD COLUMN bundle_key TEXT;
+`
 	}
 ];

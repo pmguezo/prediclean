@@ -4,6 +4,8 @@
 	import type { CoproHit, EtabHit } from '#lib/server/prospecting.ts';
 	import { EMPLOYEE_BANDS, CATEGORY_LABELS, type Category } from '#lib/domain/categories.ts';
 	import { fillTemplate } from '#lib/domain/templates.ts';
+	import BuyerContacts from './BuyerContacts.svelte';
+	import SyndicBundle from './SyndicBundle.svelte';
 
 	interface Template {
 		id: number;
@@ -16,6 +18,7 @@
 		templates,
 		sender,
 		syndicStats,
+		workingDays = [1, 2, 3, 4, 5],
 		onsaved,
 		onclose
 	}: {
@@ -23,6 +26,7 @@
 		templates: Template[];
 		sender: { name: string | null; company: string | null; phone: string | null; email: string | null; fallbackName: string };
 		syndicStats: { copros: number; lots: number } | null;
+		workingDays?: number[];
 		onsaved: () => void;
 		onclose: () => void;
 	} = $props();
@@ -40,6 +44,7 @@
 	const source = $derived(hit.type === 'copro' ? 'rnic' : 'sirene');
 	const sourceId = $derived(hit.type === 'copro' ? hit.rnicId : hit.siret);
 	const buyerSiren = $derived(hit.type === 'copro' ? (hit.syndic?.siret.slice(0, 9) ?? null) : hit.siren);
+	const buyerSiret = $derived(hit.type === 'copro' ? (hit.syndic?.siret ?? null) : hit.siret);
 
 	let prospectId = $state<number | null>(untrack(() => hit.prospect?.id ?? null));
 	let status = $state(untrack(() => hit.prospect?.status ?? 'nouveau'));
@@ -249,6 +254,7 @@
 						{#if hit.syndic.etat === 'F'}<span class="tag danger">établissement fermé</span>{/if}
 					</p>
 					{#if syndicStats}<p class="small">Dans la zone recherchée : {syndicStats.copros} copropriété(s), {syndicStats.lots} lots gérés par ce syndic.</p>{/if}
+					<SyndicBundle siret={hit.syndic.siret} workingDays={workingDays} />
 				{:else if hit.buyerStatus === 'unresolved'}
 					<p><strong>{hit.syndicName ?? 'Syndic professionnel'}</strong></p>
 					<p class="notice warn small">Décideur non rattaché avec certitude : le registre déclare un syndic professionnel mais son établissement n’est pas identifié dans Sirene. Vérifiez avant de le contacter.</p>
@@ -275,7 +281,20 @@
 				<p class="small muted">Chiffres de l’entreprise : {company.error}.</p>
 			{/if}
 			<h4>Coordonnées</h4>
-			<p class="small muted">Les sources ouvertes ne publient pas d’e-mail ni de téléphone : notez ceux que vous trouvez (site web de l’entreprise, carte de visite…) et leur source.</p>
+			{#if buyerSiret}
+				<BuyerContacts
+					siret={buyerSiret}
+					onuse={(c) => {
+						if (c.channel === 'email') contactEmail = c.value;
+						if (c.channel === 'phone') contactPhone = c.value;
+						contactSource = `${c.source === 'osm' ? 'OpenStreetMap' : 'site web de l’agence'}, vérifié le ${new Date().toLocaleDateString('fr-FR')}`;
+					}}
+				/>
+			{:else if hit.type === 'copro'}
+				<p class="small">Pas de décideur identifiable publiquement : passez par l’immeuble (lettre au conseil syndical déposée sur place, affichette avec l’accord du gardien). Notez l’action ci-dessous, sans données personnelles.</p>
+				<button class="btn small" onclick={() => { recChannel = 'courrier'; recOutcome = ''; }}>Préparer une action au niveau de l’immeuble</button>
+			{/if}
+			<p class="small muted">Vérifiez toujours que la coordonnée est celle de l’agence qui gère ce lieu. Notez la source de ce que vous saisissez vous-même.</p>
 			<div class="grid-2">
 				<div class="field"><label for="pc-cn">Interlocuteur</label><input id="pc-cn" type="text" bind:value={contactName} /></div>
 				<div class="field"><label for="pc-ce">E-mail professionnel</label><input id="pc-ce" type="email" bind:value={contactEmail} placeholder="inconnu" /></div>
