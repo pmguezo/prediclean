@@ -144,7 +144,7 @@
 
 	function color(h: Hit) {
 		if (h.type === 'copro') return h.prospect ? '#c99400' : '#0f6e6a';
-		return h.category === 'syndic' ? '#1d2433' : h.category === 'bureaux' ? '#6b3fa0' : '#b65a00';
+		return h.category === 'syndic' ? '#1d2433' : h.category === 'bureaux' || h.category === 'petits_bureaux' ? '#6b3fa0' : '#b65a00';
 	}
 
 	function drawHits() {
@@ -193,14 +193,20 @@
 		}
 	}
 
-	async function runSearch() {
+	async function runSearch(visible = false) {
 		searching = true;
 		error = '';
 		try {
+			let areas: unknown[] | undefined;
+			if (visible && map) {
+				const bb = map.getBounds();
+				const [w, s2, e, n] = [bb.getWest(), bb.getSouth(), bb.getEast(), bb.getNorth()];
+				areas = [{ id: 'visible', name: 'carte visible', kind: 'polygon', geometry: { type: 'Polygon', coordinates: [[[w, s2], [e, s2], [e, n], [w, n], [w, s2]]] } }];
+			}
 			const res = await fetch('/api/prospect-search', {
 				method: 'POST',
 				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ territoryIds: checked, categories: cats, minLots: minLots || undefined, text, statuses: statusFilter ? [statusFilter] : undefined })
+				body: JSON.stringify({ ...(areas ? { areas } : { territoryIds: checked }), categories: cats, minLots: minLots || undefined, text, statuses: statusFilter ? [statusFilter] : undefined, keepView: !!areas })
 			});
 			const j = await res.json();
 			if (!res.ok) {
@@ -210,7 +216,7 @@
 			result = j;
 			page = 0;
 			tab = j.copros.length || !j.etabs.length ? 'copro' : 'etab';
-			if (map && j.copros.length + j.etabs.length > 0 && L) {
+			if (!visible && map && j.copros.length + j.etabs.length > 0 && L) {
 				const pts = [...j.copros, ...j.etabs].filter((h: Hit) => h.type === 'copro' || (h as EtabHit).inArea).map((h: Hit) => [h.lat, h.lng] as [number, number]);
 				if (pts.length) map.fitBounds(L.latLngBounds(pts).pad(0.1), { maxZoom: 15 });
 			}
@@ -446,6 +452,7 @@
 				<label><input type="checkbox" bind:group={cats} value="syndic" /> Syndics professionnels</label>
 				<label><input type="checkbox" bind:group={cats} value="centre_affaires" /> Centres d’affaires, coworking</label>
 				<label><input type="checkbox" bind:group={cats} value="bureaux" /> Bureaux (10 salariés ou plus)</label>
+				<label><input type="checkbox" bind:group={cats} value="petits_bureaux" /> Petits bureaux (3 à 9 salariés)</label>
 			</fieldset>
 			<div class="grid-2">
 				<div class="field"><label for="ml">Lots minimum</label><input id="ml" type="number" min="0" bind:value={minLots} /></div>
@@ -455,7 +462,9 @@
 				</div>
 			</div>
 			<div class="field"><label for="tx">Nom ou adresse contient</label><input id="tx" type="search" bind:value={text} /></div>
-			<button class="btn primary wide" onclick={runSearch} disabled={searching || checked.length === 0}>{searching ? 'Recherche…' : `Rechercher dans ${checked.length} zone(s)`}</button>
+			<button class="btn primary wide" onclick={() => runSearch(true)} disabled={searching}>{searching ? 'Recherche…' : 'Rechercher dans la carte visible'}</button>
+			{#if checked.length}<button class="btn wide" onclick={() => runSearch(false)} disabled={searching}>Rechercher dans {checked.length} zone(s) enregistrée(s)</button>{/if}
+			<p class="small muted">Pas besoin de zone : déplacez et zoomez la carte, puis lancez la recherche.</p>
 			{#if checked.length > 1}<p class="small muted">Les zones cochées s’additionnent ; un résultat présent dans plusieurs zones n’apparaît qu’une fois.</p>{/if}
 		</section>
 
@@ -523,7 +532,7 @@
 								{#if h.type === 'copro'}
 									<span class="small">{h.lots ?? '?'} lots · {h.syndic ? h.syndic.name : h.buyerStatus === 'unresolved' ? 'syndic non rattaché' : 'syndic non publié'}{h.syndic && !h.syndic.inArea ? ' (hors zone)' : ''}</span>
 								{:else}
-									<span class="small">{CATEGORY_LABELS[h.category as keyof typeof CATEGORY_LABELS]}{h.linkedCopros ? ` · ${h.linkedCopros} copropriété(s), ${h.linkedLots} lots dans la zone` : ''}{!h.inArea ? ' · hors zone' : ''}</span>
+									<span class="small">{CATEGORY_LABELS[h.category as keyof typeof CATEGORY_LABELS]}{h.linkedCopros ? ` · ${h.linkedCopros} copropriété(s), ${h.linkedLots} lots dans la zone` : ''}{!h.inArea ? ' · hors zone' : ''}</span>{#if h.publicBuyer}<span class="tag warn">marché public</span>{/if}
 								{/if}
 								{#if h.prospect}<span class="tag marker">{STATUS[h.prospect.status] ?? h.prospect.status}</span>{/if}
 							</button>
@@ -557,6 +566,7 @@
 					<ProspectCard
 						hit={selectedHit}
 						templates={data.templates}
+						workingDays={data.settings.workingDays}
 						sender={{ ...data.settings.sender, fallbackName: data.user.name }}
 						{syndicStats}
 						onsaved={() => {}}

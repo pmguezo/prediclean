@@ -7,6 +7,8 @@ export const PLACEHOLDERS: { key: string; label: string }[] = [
 	{ key: 'jour', label: 'Jour proposé' },
 	{ key: 'creneau', label: 'Créneau proposé (matin, après-midi…)' },
 	{ key: 'prix', label: 'Prix proposé HT' },
+	{ key: 'passage_proche', label: 'Phrase « je passe déjà près de chez vous » (remplie seulement si c’est vrai)' },
+	{ key: 'lots', label: 'Nombre de lots de la copropriété' },
 	{ key: 'mon_nom', label: 'Votre nom' },
 	{ key: 'mon_entreprise', label: 'Votre entreprise' },
 	{ key: 'mon_telephone', label: 'Votre téléphone' }

@@ -53,3 +53,7 @@ The built app was started on a copy of the restored database (port 3499, provide
 - Memberships gain a linked person (`worker_id`, set to the owner for existing owner rows) and a revocation date; team members are always placed in the workspace that invited them.
 - New tables `crew`, `crew_member`, `offer` (a unique index allows one accepted offer per visit); contract terms can name a crew and a required skill; visits gain a crew and an issue report; settings gain labour-rule switches (off by default).
 - Role scoping (owner / planner / employee / partner) is enforced in `hooks.server.ts` for pages, APIs, PDFs and CSV exports. Checked on the rehearsal server with `tests/e2e/v2-roles.mjs` (19/19). That script creates and then revokes two fictional accounts, so it is not run against the live preview.
+
+## Migration 14 (milestone E)
+
+- New tables `buyer_contact`, `contact_lookup`, `contact_decision`, `contact_suppression`, `prospect_event`; prospects gain next action, next action date and website; quotes gain a bundle key. No existing data changes.
