@@ -63,6 +63,7 @@
 		{ key: 'otherPerKmCents', label: 'Autre (ou un total unique)', hint: 'Si vous préférez une seule valeur, mettez-la ici et laissez le reste à 0' }
 	];
 
+	let identity = $state(untrack(() => ({ ...settings.identity })));
 	let effectiveFrom = $state(todayParis());
 	let reason = $state('');
 	async function save(e: SubmitEvent) {
@@ -97,6 +98,7 @@
 			patch.regionLng = region.lng;
 		}
 		if (mode === 'onboarding') patch.onboarded = true;
+		if (mode === 'edit') patch.identity = { ...identity, vatRateBp: Math.round(Number(identity.vatRateBp)), quoteValidityDays: Number(identity.quoteValidityDays) };
 		try {
 			const res = await fetch('/api/settings', {
 				method: 'PATCH',
@@ -229,6 +231,30 @@
 	</details>
 
 	{#if mode === 'edit'}
+		<section class="panel">
+			<h2>Identité de l’entreprise (devis et documents)</h2>
+			<div class="grid-2">
+				<div class="field"><label for="id-name">Nom ou dénomination</label><input id="id-name" type="text" bind:value={identity.legalName} /></div>
+				<div class="field"><label for="id-form">Forme juridique</label><input id="id-form" type="text" placeholder="Entrepreneur individuel, SARL…" bind:value={identity.legalForm} /></div>
+				<div class="field"><label for="id-siret">SIRET</label><input id="id-siret" type="text" inputmode="numeric" bind:value={identity.siret} /></div>
+				<div class="field"><label for="id-addr">Adresse</label><input id="id-addr" type="text" bind:value={identity.address} /></div>
+				<div class="field">
+					<label for="id-vat">TVA</label>
+					<select id="id-vat" bind:value={identity.vatRegime}>
+						<option value="franchise">Franchise en base (pas de TVA facturée)</option>
+						<option value="assujetti">Je facture la TVA</option>
+					</select>
+				</div>
+				{#if identity.vatRegime === 'assujetti'}
+					<div class="field"><label for="id-rate">Taux de TVA</label><div class="unit-input"><input id="id-rate" type="number" min="0" max="3000" step="10" bind:value={identity.vatRateBp} /><span class="unit">centièmes de % (2000 = 20 %)</span></div></div>
+					<div class="field"><label for="id-vatn">N° de TVA intracommunautaire</label><input id="id-vatn" type="text" bind:value={identity.vatNumber} /></div>
+				{/if}
+				<div class="field"><label for="id-ins">Assurance (RC Pro)</label><input id="id-ins" type="text" bind:value={identity.insurance} /></div>
+				<div class="field"><label for="id-val">Validité des devis</label><div class="unit-input"><input id="id-val" type="number" min="1" max="365" bind:value={identity.quoteValidityDays} /><span class="unit">jours</span></div></div>
+				<div class="field"><label for="id-pay">Conditions de paiement</label><input id="id-pay" type="text" placeholder="à 30 jours fin de mois" bind:value={identity.paymentTerms} /></div>
+			</div>
+			<p class="small muted">Un client qui ne récupère pas la TVA (une copropriété, par exemple) paie le montant TTC : en franchise, ce montant est égal au HT. Les mentions imprimées sur le devis sont vérifiées au {'2 décembre 2026'} ; faites-les relire par votre expert-comptable.</p>
+		</section>
 		<section class="panel">
 			<h2>À partir de quand ?</h2>
 			<p class="small muted">Un changement de valeur horaire, de coût véhicule, de fournitures, de frais ou de marge s’applique à partir de cette date. Les jours passés et les passages déjà relevés gardent leurs chiffres.</p>

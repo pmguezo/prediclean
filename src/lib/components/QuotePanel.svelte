@@ -300,6 +300,19 @@
 		};
 	}
 
+	// scope of the site, shown beside the price while editing
+	let scope = $state.raw<null | { low: number; high: number; tasks: number; periodic: number }>(null);
+	$effect(() => {
+		const id = target.siteId;
+		if (!id) return;
+		fetch(`/api/sites/${id}/spec`)
+			.then((r) => (r.ok ? r.json() : null))
+			.then((j) => {
+				if (j && (j.estimate.lines.length || j.spec.tasks.length)) scope = { low: j.estimate.low, high: j.estimate.high, tasks: j.spec.tasks.length, periodic: j.spec.periodic.length };
+			})
+			.catch(() => {});
+	});
+
 	// ---- persistent quote: created at the first UI action, then saved as a draft revision
 	const clientKey = typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `q-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 	let quote = $state<{ id: number; ref: string | null; rev: number; status: string; revision: { state: string; floorCents: number | null; lines: { floor: { floorCents: number } | null; floorNote: string | null }[] } } | null>(
@@ -608,6 +621,13 @@
 			{/if}
 		{/if}
 	</details>
+
+	<div class="scope small">
+		<strong>Prestation :</strong>
+		{#if scope}{scope.tasks} tâche(s) par passage{scope.periodic ? `, ${scope.periodic} périodique(s)` : ''} ; durée estimée {scope.low}–{scope.high} min, simulée à {option.onSiteMin} min{option.onSiteMin < scope.low || option.onSiteMin > scope.high ? ' (hors estimation : vérifiez)' : ''}.
+		{:else}pas encore de cahier des charges pour ce site{#if target.siteId} : <a href="/app/sites/{target.siteId}">le décrire</a>{/if}.{/if}
+		<strong>Réalisé par :</strong> vous.
+	</div>
 
 	<h3>Votre prix</h3>
 	<fieldset class="modes">
@@ -932,6 +952,12 @@
 		flex-wrap: wrap;
 		gap: 0.6rem;
 		align-items: center;
+	}
+	.scope {
+		border-left: 4px solid var(--eau);
+		padding: 0.4rem 0.7rem;
+		background: var(--surface-2);
+		margin-top: 1rem;
 	}
 	.mdays {
 		border: 0;

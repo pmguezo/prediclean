@@ -36,6 +36,18 @@ export interface Settings {
 	overheadPerVisitCents: number;
 	paidWaiting: boolean;
 	sender: { name: string | null; company: string | null; phone: string | null; email: string | null };
+	identity: {
+		legalName: string | null;
+		legalForm: string | null;
+		siret: string | null;
+		address: string | null;
+		vatRegime: 'franchise' | 'assujetti';
+		vatRateBp: number;
+		vatNumber: string | null;
+		insurance: string | null;
+		quoteValidityDays: number;
+		paymentTerms: string | null;
+	};
 	updatedAt: string;
 }
 
@@ -70,6 +82,16 @@ interface Row {
 	sender_company: string | null;
 	sender_phone: string | null;
 	sender_email: string | null;
+	legal_name: string | null;
+	legal_form: string | null;
+	siret: string | null;
+	legal_address: string | null;
+	vat_regime: string;
+	vat_rate_bp: number;
+	vat_number: string | null;
+	insurance: string | null;
+	quote_validity_days: number;
+	payment_terms: string | null;
 	updated_at: string;
 }
 
@@ -108,6 +130,18 @@ export function getSettings(businessId: number): Settings {
 		overheadPerVisitCents: r.overhead_per_visit_cents,
 		paidWaiting: !!r.paid_waiting,
 		sender: { name: r.sender_name, company: r.sender_company, phone: r.sender_phone, email: r.sender_email },
+		identity: {
+			legalName: r.legal_name ?? null,
+			legalForm: r.legal_form ?? null,
+			siret: r.siret ?? null,
+			address: r.legal_address ?? null,
+			vatRegime: r.vat_regime === 'assujetti' ? 'assujetti' : 'franchise',
+			vatRateBp: r.vat_rate_bp ?? 2000,
+			vatNumber: r.vat_number ?? null,
+			insurance: r.insurance ?? null,
+			quoteValidityDays: r.quote_validity_days ?? 30,
+			paymentTerms: r.payment_terms ?? null
+		},
 		updatedAt: r.updated_at
 	};
 }
@@ -134,6 +168,7 @@ export interface SettingsPatch {
 	overheadPerVisitCents?: number;
 	paidWaiting?: boolean;
 	sender?: { name?: string | null; company?: string | null; phone?: string | null; email?: string | null };
+	identity?: Partial<Settings['identity']>;
 }
 
 import { ValidationError } from './errors.ts';
@@ -179,6 +214,13 @@ export function validatePatch(p: SettingsPatch): SettingsPatch {
 		out.overheadPerHourCents = intIn(p.overheadPerHourCents, 0, 100000, 'overheadPerHourCents', 'Frais généraux par heure');
 	if (p.overheadPerVisitCents !== undefined)
 		out.overheadPerVisitCents = intIn(p.overheadPerVisitCents, 0, 100000, 'overheadPerVisitCents', 'Frais généraux par passage');
+	if (p.identity) {
+		const i = p.identity;
+		if (i.siret && !/^\d{14}$/.test(String(i.siret).replace(/\s/g, ''))) throw new ValidationError('Le SIRET compte 14 chiffres.', 'identity.siret');
+		if (i.vatRegime && !['franchise', 'assujetti'].includes(i.vatRegime)) throw new ValidationError('Régime de TVA inconnu.', 'identity.vatRegime');
+		if (i.vatRateBp !== undefined && !(Number(i.vatRateBp) >= 0 && Number(i.vatRateBp) <= 3000)) throw new ValidationError('Taux de TVA invalide.', 'identity.vatRateBp');
+		if (i.quoteValidityDays !== undefined && !(Number(i.quoteValidityDays) >= 1 && Number(i.quoteValidityDays) <= 365)) throw new ValidationError('Durée de validité invalide.', 'identity.quoteValidityDays');
+	}
 	if (p.vehicleComponents) {
 		const c = p.vehicleComponents;
 		const keys: (keyof VehicleComponents)[] = [
@@ -232,6 +274,23 @@ const COLS: Record<string, (p: SettingsPatch) => [string, unknown][]> = {
 	overheadPerHourCents: (p) => [['overhead_per_hour_cents', p.overheadPerHourCents]],
 	overheadPerVisitCents: (p) => [['overhead_per_visit_cents', p.overheadPerVisitCents]],
 	paidWaiting: (p) => [['paid_waiting', p.paidWaiting ? 1 : 0]],
+	identity: (p) => {
+		const i = p.identity!;
+		const t = (v: unknown, n: number) => (v === undefined ? undefined : (String(v ?? '').trim().slice(0, n) || null));
+		const out: [string, unknown][] = [];
+		const add = (c: string, v: unknown) => v !== undefined && out.push([c, v]);
+		add('legal_name', t(i.legalName, 160));
+		add('legal_form', t(i.legalForm, 80));
+		add('siret', i.siret === undefined ? undefined : String(i.siret ?? '').replace(/\s/g, '') || null);
+		add('legal_address', t(i.address, 300));
+		add('vat_regime', i.vatRegime);
+		add('vat_rate_bp', i.vatRateBp === undefined ? undefined : Math.round(Number(i.vatRateBp)));
+		add('vat_number', t(i.vatNumber, 40));
+		add('insurance', t(i.insurance, 300));
+		add('quote_validity_days', i.quoteValidityDays === undefined ? undefined : Math.round(Number(i.quoteValidityDays)));
+		add('payment_terms', t(i.paymentTerms, 300));
+		return out;
+	},
 	sender: (p) => [
 		['sender_name', p.sender?.name?.trim().slice(0, 120) || null],
 		['sender_company', p.sender?.company?.trim().slice(0, 120) || null],

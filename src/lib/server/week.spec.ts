@@ -71,3 +71,19 @@ describe('site specification', () => {
 		expect(g.review?.suggestion).toBe(75);
 	});
 });
+
+describe('documents', () => {
+	it('produces a devis PDF only from an issued revision, and a cahier des charges', async () => {
+		const { quotePdf, specPdf } = await import('./pdf.ts');
+		const { markSent, openQuote: open, saveDraft: save } = await import('./quotes.ts');
+		const q = open(b, 'client-key-week-0002', { title: 'Résidence N', target: { siteId: sN } });
+		save(b, q.id, { lines: [{ recurrence: { kind: 'weekly', weekdays: [4], intervalWeeks: 1 }, start_date: '2027-02-04', duration_min: 45, price_cents: 4500 }] });
+		await expect(quotePdf(b, q.id)).rejects.toThrow(/émise/);
+		markSent(b, q.id, '2027-03-01');
+		const d = await quotePdf(b, q.id);
+		expect(d.pdf.subarray(0, 5).toString()).toBe('%PDF-');
+		expect(d.pdf.length).toBeGreaterThan(1500);
+		const c = await specPdf(b, q.id);
+		expect(c.pdf.subarray(0, 5).toString()).toBe('%PDF-');
+	});
+});
