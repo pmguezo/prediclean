@@ -1,7 +1,7 @@
 # Prediclean v2 — handoff
 
 Live preview: https://prediclean.51-38-82-232.sslip.io (same hostname and HTTPS proxy as the pilot).
-Deployed revision: see `/api/health` (milestone E merge). Merges: A #2, B #3, C #4, D #5, E #6.
+Deployed revision: `3d47201` (milestone E merge, shown by `/api/health`). Merges: A #2, B #3, C #4, D #5, E #6.
 
 ## Migration and restore
 
@@ -58,11 +58,26 @@ Recalculations run only on explicit actions, and the last result stays visible w
 
 ## Contact discovery coverage
 
-See `docs/contact-coverage-44.json` and the summary below (50 distinct Loire-Atlantique buyers: 25 syndics, 25 offices).
+Measured on 2 December 2026 on 50 distinct Loire-Atlantique buyers (25 syndics, 25 offices), with the automatic path only: SIRENE identity → OpenStreetMap object near the branch → branch website. Raw rows: `docs/contact-coverage-44.json`.
+
+| | Syndics (25) | Offices (25) | All (50) |
+| --- | ---: | ---: | ---: |
+| Phone for the correct branch | 0 | 7 | 7 |
+| Generic email | 0 | 4 | 4 |
+| Contact form only | 0 | 0 | 0 |
+| Ambiguous branch | 0 | 0 | 0 |
+| Wrong (flagged automatically) | 0 | 0 | 0 |
+| Unknown | 25 | 18 | 43 |
+| of which no website in OpenStreetMap | 25 | 18 | 43 |
+| Site refused or unreachable | 0 | 3 | 3 |
+
+- The automatic path finds almost nothing for syndics: none of the 25 has a website in OpenStreetMap. In practice, the owner types the agency website once and the lookup runs from there (checked by hand on one Nantes syndic: generic address found, marked « incertaine » because the site lists several agencies). An approved contact is then reused for every building of that syndic.
+- « Wrong » counts only what the tool itself flags. The 11 values found were not checked one by one against another source.
+- Time per buyer: median 31 s, maximum 66 s. This is mostly the deliberate pacing and backoff on the public Overpass servers, which were at capacity during the run; a batch of 10 therefore takes about 5 minutes and runs in the background.
 
 ## Checked on the deployed preview vs a fixture
 
-- **Live preview:** `tests/e2e/v2-smoke.mjs` (quotes, PDF, availability, Aujourd’hui on a phone, Pilotage pages, scenarios); the 20-person workspace pages; `tests/e2e/v2-landing.mjs` (anonymous, desktop, phone, reduced motion).
+- **Live preview:** `tests/e2e/v2-smoke.mjs` (quotes, PDF, availability, Aujourd’hui on a phone, Pilotage pages, scenarios); the 20-person workspace pages (`tests/e2e/v2-team-pages.mjs`, 9 pages, 0.6–2.1 s each); `tests/e2e/v2-landing.mjs` (anonymous, desktop, phone, reduced motion).
 - **Rehearsal server only** (a copy of the restored database): `tests/e2e/v2-roles.mjs`. It creates and revokes two fictional accounts, so it is not run on the live database.
 - **Fixtures (unit and acceptance tests):** all financial figures above.
 
@@ -71,5 +86,5 @@ See `docs/contact-coverage-44.json` and the summary below (50 distinct Loire-Atl
 - OpenStreetMap Overpass public servers are often at capacity: contact discovery falls back to a mirror, then to the owner typing the agency's website.
 - IGN routing can be unavailable or rate-limited: routes then show as labelled estimates, never as zero.
 - OpenRouter: no key is configured, so the AI helpers stay off. The whole workflow works without AI.
-- Small offices (3–9 employees) appear after the next public-data import (weekly, Monday 04:30, or run by hand).
+- Small offices (3–9 employees): imported on the preview on 2 December 2026 (2 635 in Loire-Atlantique, with 2 164 larger offices, 1 588 business centres and 816 syndics). The weekly public-data import (Monday 04:30) keeps them current.
 - The legal mentions on the devis are a cautious list: the official devis page could not be fetched on 2 December 2026, so have them checked by an accountant. The franchise mention uses the CIBS wording (service-public, checked 13 March 2026). The micro social rate is 21.2 % (checked 1 January 2026). Propreté collective-agreement rules on breaks between shifts and travel between sites are not enforced, because they could not be verified from an accessible official source.
