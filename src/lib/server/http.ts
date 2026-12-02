@@ -1,5 +1,5 @@
 import { error } from '@sveltejs/kit';
-import { ValidationError } from './settings.ts';
+import { ConflictError, ValidationError } from './errors.ts';
 import { PricingError } from '#lib/domain/pricing.ts';
 
 export function bid(locals: App.Locals): number {
@@ -21,6 +21,7 @@ export function guard<T>(fn: () => T): T {
 		return fn();
 	} catch (e) {
 		if (e instanceof ValidationError || e instanceof PricingError) error(400, e.message);
+		if (e instanceof ConflictError) error(409, e.message);
 		throw e;
 	}
 }

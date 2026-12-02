@@ -2,10 +2,11 @@
 // persisted visit state and settings. Used by the calendar, the simulator and forecasts.
 import { all, one } from './db/index.ts';
 import { getSettings, type Settings } from './settings.ts';
-import { generateOccurrences, type ExceptionRule, type Recurrence } from '#lib/domain/recurrence.ts';
-import { isoWeekday, type ISODate } from '#lib/domain/dates.ts';
+import { generateOccurrences, type ExceptionRule } from '#lib/domain/recurrence.ts';
+import { addDays, isoWeekday, type ISODate } from '#lib/domain/dates.ts';
+import { termsByContract, type Term } from './terms.ts';
 import { orderDay, simulateDay, sortStops, type DayInput, type DaySchedule, type Stop, type TravelFn } from '#lib/domain/schedule.ts';
-import { makeLoc, travelFn } from './geo/travel.ts';
+import { makeLoc, travelEpoch, travelFn } from './geo/travel.ts';
 
 export interface ContractRow {
 	id: number;
@@ -112,6 +113,8 @@ export function exceptionsFor(contractIds: number[]): Map<number, ExceptionRule[
 export interface PlannedVisit {
 	key: string;
 	contract: ContractRow & { removedFrom?: string | null };
+	/** terms in effect on the visit's original date */
+	term: Term;
 	date: ISODate;
 	originalDate: ISODate;
 	moved: boolean;
@@ -120,33 +123,59 @@ export interface PlannedVisit {
 	isScenario: boolean;
 }
 
-export function plannedVisits(businessId: number, from: ISODate, to: ISODate, scenarioId: number | null = null): PlannedVisit[] {
+/** Term segments of one contract: [from, to] per term, clipped to the contract dates. */
+export function termSegments(c: { start_date: string; end_date: string | null; removedFrom?: string | null }, terms: Term[]): { term: Term; from: ISODate; to: ISODate | null }[] {
+	let end = c.end_date;
+	if (c.removedFrom !== undefined && c.removedFrom !== null) {
+		const r = addDays(c.removedFrom, -1);
+		if (!end || r < end) end = r;
+	}
+	const out: { term: Term; from: ISODate; to: ISODate | null }[] = [];
+	for (let i = 0; i < terms.length; i++) {
+		const t = terms[i];
+		const from = i === 0 ? c.start_date : t.effective_from < c.start_date ? c.start_date : t.effective_from;
+		const nextFrom = terms[i + 1]?.effective_from;
+		let to = nextFrom ? addDays(nextFrom, -1) : end;
+		if (end && to && end < to) to = end;
+		if (to && to < from) continue;
+		out.push({ term: t, from, to });
+	}
+	return out;
+}
+
+export function plannedVisits(businessId: number, from: ISODate, to: ISODate, scenarioId: number | null = null, opts: { includeCancelled?: boolean } = {}): PlannedVisit[] {
 	const contracts = activeContracts(businessId, scenarioId);
-	const ex = exceptionsFor(contracts.map((c) => c.id));
+	const ids = contracts.map((c) => c.id);
+	const ex = exceptionsFor(ids);
+	const terms = termsByContract(ids, scenarioId);
 	const visits = all<VisitRow>(`SELECT * FROM visit WHERE business_id = ? AND date BETWEEN ? AND ?`, businessId, from, to);
 	const vmap = new Map(visits.map((v) => [`${v.contract_id}|${v.date}`, v]));
 	const out: PlannedVisit[] = [];
 	for (const c of contracts) {
-		const rec = JSON.parse(c.recurrence) as Recurrence;
-		const occ = generateOccurrences(rec, { startDate: c.start_date, endDate: c.end_date }, from, to, ex.get(c.id) ?? []);
-		for (const o of occ) {
-			if (c.removedFrom !== undefined && c.removedFrom !== null && o.date >= c.removedFrom) continue;
-			const v = vmap.get(`${c.id}|${o.date}`) ?? null;
-			if (v?.status === 'cancelled') continue;
-			out.push({
-				key: `${c.id}|${o.date}`,
-				contract: c,
-				date: o.date,
-				originalDate: o.originalDate,
-				moved: o.moved,
-				startOverride: o.startOverride,
-				visit: v,
-				isScenario: c.scenario_id !== null
-			});
+		const cTerms = terms.get(c.id);
+		if (!cTerms?.length) continue;
+		for (const seg of termSegments(c, cTerms)) {
+			if (seg.to && seg.to < addDays(from, -31)) continue;
+			if (seg.from > addDays(to, 31)) continue;
+			const occ = generateOccurrences(seg.term.recurrence, { startDate: seg.from, endDate: seg.to, anchor: seg.term.anchor_date }, from, to, ex.get(c.id) ?? []);
+			for (const o of occ) {
+				const v = vmap.get(`${c.id}|${o.date}`) ?? null;
+				if (v?.status === 'cancelled' && !opts.includeCancelled) continue;
+				out.push({
+					key: `${c.id}|${o.date}`,
+					contract: c,
+					term: seg.term,
+					date: o.date,
+					originalDate: o.originalDate,
+					moved: o.moved,
+					startOverride: o.startOverride,
+					visit: v,
+					isScenario: c.scenario_id !== null
+				});
+			}
 		}
 	}
-	// completed visits whose contract was archived later still count as actuals
-	return out.sort((a, b) => a.date.localeCompare(b.date));
+	return out.sort((a, b) => a.date.localeCompare(b.date) || a.contract.id - b.contract.id);
 }
 
 export interface DayContext {
@@ -169,9 +198,10 @@ export function isWorkingDay(s: Settings, businessId: number, date: ISODate): { 
 
 export function visitStop(p: PlannedVisit): Stop | null {
 	const c = p.contract;
+	const t = p.term;
 	if (c.site_lat === null || c.site_lng === null) return null;
 	const locked = !!p.visit?.locked;
-	let fixed: number | null = c.fixed_start;
+	let fixed: number | null = t.fixed_start;
 	if (fixed === null && locked) fixed = p.visit?.planned_start ?? null;
 	if (fixed === null) fixed = p.startOverride;
 	return {
@@ -179,14 +209,14 @@ export function visitStop(p: PlannedVisit): Stop | null {
 		kind: 'visit',
 		label: c.label || c.site_name,
 		loc: makeLoc(c.site_lat, c.site_lng, c.site_name),
-		duration: c.duration_min,
-		windowStart: c.window_start,
-		windowEnd: c.window_end,
+		duration: t.duration_min,
+		windowStart: t.window_start,
+		windowEnd: t.window_end,
 		fixedStart: fixed,
-		locked: locked || c.fixed_start !== null,
-		status: p.isScenario || c.status === 'proposed' ? 'proposed' : 'confirmed',
-		plannedStart: p.visit?.planned_start ?? fixed ?? c.preferred_start ?? null,
-		meta: { contractId: c.id, siteId: c.site_id, date: p.date, visitId: p.visit?.id ?? null, customer: c.customer_name, explicitOrder: (p.visit?.planned_start ?? null) !== null || c.preferred_start !== null }
+		locked: locked || t.fixed_start !== null,
+		status: p.isScenario || c.status === 'proposed' || t.scenario ? 'proposed' : 'confirmed',
+		plannedStart: p.visit?.planned_start ?? fixed ?? t.preferred_start ?? null,
+		meta: { contractId: c.id, siteId: c.site_id, date: p.date, visitId: p.visit?.id ?? null, customer: c.customer_name, explicitOrder: (p.visit?.planned_start ?? null) !== null || t.preferred_start !== null }
 	};
 }
 
@@ -200,6 +230,31 @@ export function breakStops(s: Settings): Stop[] {
 		windowEnd: b.end,
 		plannedStart: b.start
 	}));
+}
+
+// Day orders are memoised: the cheapest-insertion order is O(n²) day simulations and the
+// calendar, forecasts and simulator rebuild the same days. The key covers every input of the
+// order (stops and their constraints, locations, day bounds, buffer) plus the travel epoch.
+const orderMemo = new Map<string, string[]>();
+function memoOrder(b: number, input: DayInput, travel: TravelFn): Stop[] {
+	// identify stops by contract (not by date) so that identical weekdays share one order
+	const ident = (s: Stop) => (s.meta?.contractId !== undefined ? `c${s.meta.contractId}` : s.id);
+	const idents = input.stops.map(ident);
+	if (new Set(idents).size !== idents.length) return orderDay(input, travel);
+	const sig = input.stops
+		.map((s) => `${ident(s)}:${s.loc?.key ?? ''}:${s.duration}:${s.windowStart}-${s.windowEnd}:${s.fixedStart ?? ''}:${s.plannedStart ?? ''}:${s.meta?.explicitOrder ? 1 : 0}`)
+		.sort()
+		.join('|');
+	const key = `${b}|${travelEpoch}|${input.startLoc.key}|${input.endLoc.key}|${input.dayStart}-${input.dayEnd}|${input.bufferMin}|${sig}`;
+	const hit = orderMemo.get(key);
+	if (hit) {
+		const byId = new Map(input.stops.map((s) => [ident(s), s]));
+		return hit.map((id) => byId.get(id)!);
+	}
+	const order = orderDay(input, travel);
+	if (orderMemo.size > 20000) orderMemo.clear();
+	orderMemo.set(key, order.map(ident));
+	return order;
 }
 
 export function buildDay(businessId: number, date: ISODate, opts: { scenarioId?: number | null; settings?: Settings; visits?: PlannedVisit[]; travel?: TravelFn } = {}): DayContext {
@@ -227,7 +282,7 @@ export function buildDay(businessId: number, date: ISODate, opts: { scenarioId?:
 		working: w.working,
 		offReason: w.reason
 	};
-	input.stops = stops.length > 1 ? orderDay(input, opts.travel ?? travelFn(businessId)) : sortStops(input.stops);
+	input.stops = stops.length > 1 ? memoOrder(businessId, input, opts.travel ?? travelFn(businessId)) : sortStops(input.stops);
 	return { input, visits, unlocated };
 }
 

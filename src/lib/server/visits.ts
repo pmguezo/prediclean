@@ -1,27 +1,28 @@
 import { one, run } from './db/index.ts';
 import { ValidationError, getSettings } from './settings.ts';
 import { contractById, plannedVisits, scheduleDay } from './round.ts';
-import { allocateMonthly } from '#lib/domain/pricing.ts';
 import { endOfMonth, isValidDate, startOfMonth } from '#lib/domain/dates.ts';
+import { recogniseRevenue, visitsForRevenue } from './revenue.ts';
+import { assumptionResolver, type PriceStatus } from './terms.ts';
+import { economicSnapshot } from './settings.ts';
 
-/** Revenue HT attributed to one visit. Monthly: price split across that month's visits (see allocateMonthly). */
-export function visitRevenue(businessId: number, contractId: number, date: string, scenarioId: number | null = null): number {
-	const c = contractById(businessId, contractId);
-	if (!c) return 0;
-	if (c.billing_mode === 'per_visit') return c.price_cents;
-	if (c.billing_mode === 'hourly') return Math.round((c.price_cents * c.duration_min) / 60);
-	const month = plannedVisits(businessId, startOfMonth(date), endOfMonth(date), scenarioId).filter((v) => v.contract.id === contractId);
-	const idx = month.findIndex((v) => v.date === date);
-	if (idx < 0) return 0;
-	return allocateMonthly(c.price_cents, month.length)[idx];
+/** Revenue HT attributed to one visit under the contract terms (null when the price is to be defined). */
+export function visitRevenue(businessId: number, contractId: number, date: string, scenarioId: number | null = null): { cents: number | null; status: PriceStatus } {
+	const { all: visits } = visitsForRevenue(businessId, date, date, scenarioId);
+	const { perVisit } = recogniseRevenue(businessId, visits, startOfMonth(date), endOfMonth(date), scenarioId);
+	const r = perVisit.get(`${contractId}|${date}`);
+	return r ? { cents: r.cents, status: r.status } : { cents: null, status: 'missing' };
 }
+
+export type VisitStatus = 'planned' | 'completed' | 'partial' | 'missed' | 'cancelled';
+export const CLOSED_STATUSES: VisitStatus[] = ['completed', 'partial', 'missed'];
 
 export interface VisitPatch {
 	contract_id: number;
 	date: string;
 	planned_start?: number | null;
 	locked?: boolean;
-	status?: 'planned' | 'completed' | 'cancelled';
+	status?: VisitStatus;
 	actual_minutes?: number | null;
 	actual_travel_min?: number | null;
 	actual_meters?: number | null;
@@ -52,10 +53,13 @@ export function upsertVisit(b: number, p: VisitPatch) {
 		const s = getSettings(b);
 		const day = scheduleDay(b, p.date, { settings: s });
 		const item = day.schedule.items.find((i) => i.stop.meta?.contractId === p.contract_id);
+		const pv = day.visits.find((v) => v.contract.id === p.contract_id);
+		const term = pv?.term;
+		const rev = visitRevenue(b, p.contract_id, p.date);
 		run(
 			`UPDATE visit SET est_minutes = ?, est_travel_min = ?, est_meters = ?, est_supplies_cents = ?, est_revenue_cents = ? WHERE id = ?`,
-			c.duration_min, item?.legIn?.minutes ?? null, item?.legIn?.meters ?? null, c.supplies_cents ?? s.defaultSuppliesCents,
-			visitRevenue(b, p.contract_id, p.date), existing.id
+			term?.duration_min ?? c.duration_min, item?.legIn?.minutes ?? null, item?.legIn?.meters ?? null, term?.supplies_cents ?? c.supplies_cents ?? s.defaultSuppliesCents,
+			rev.cents, existing.id
 		);
 	}
 	const sets: string[] = [];
@@ -67,9 +71,18 @@ export function upsertVisit(b: number, p: VisitPatch) {
 	if ('planned_start' in p) set('planned_start', p.planned_start === null ? null : nn(p.planned_start, 'Heure'));
 	if ('locked' in p) set('locked', p.locked ? 1 : 0);
 	if (p.status) {
-		if (!['planned', 'completed', 'cancelled'].includes(p.status)) throw new ValidationError('Statut inconnu.');
+		if (!['planned', 'completed', 'partial', 'missed', 'cancelled'].includes(p.status)) throw new ValidationError('Statut inconnu.');
 		set('status', p.status);
-		set('completed_at', p.status === 'completed' ? new Date().toISOString() : null);
+		const closing = CLOSED_STATUSES.includes(p.status);
+		set('completed_at', closing ? new Date().toISOString() : null);
+		set('closed_at', closing ? new Date().toISOString() : null);
+		if (closing) {
+			// freeze the rates in effect on the visit date: a later change never rewrites this actual
+			const rates = assumptionResolver(b, economicSnapshot(getSettings(b)))(p.date);
+			set('rates', JSON.stringify(rates.data));
+			set('rates_source', `hypothèses du ${rates.version?.effective_from ?? 'jour'} figées à la clôture`);
+			set('revenue_basis', p.actual_revenue_cents !== undefined && p.actual_revenue_cents !== null ? 'actual' : 'estimated');
+		}
 	}
 	if ('actual_minutes' in p) set('actual_minutes', nn(p.actual_minutes, 'Temps réel'));
 	if ('actual_travel_min' in p) set('actual_travel_min', nn(p.actual_travel_min, 'Trajet réel'));

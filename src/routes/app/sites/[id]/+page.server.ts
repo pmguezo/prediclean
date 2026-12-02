@@ -30,7 +30,7 @@ export const load: PageServerLoad = ({ locals, params }) => {
 	);
 	// past planned visits not yet recorded (last 4 weeks)
 	const toRecord = plannedVisits(b, addDays(today, -28), addDays(today, -1)).filter((v) => v.contract.site_id === id && (!v.visit || v.visit.status === 'planned'))
-		.map((v) => ({ contractId: v.contract.id, date: v.date, duration: v.contract.duration_min, revenue: visitRevenue(b, v.contract.id, v.date) }));
+		.map((v) => ({ contractId: v.contract.id, date: v.date, duration: v.contract.duration_min, revenue: visitRevenue(b, v.contract.id, v.date).cents }));
 	const exceptions = all<{ contract_id: number; date: string; kind: string; new_date: string | null; note: string | null }>(
 		`SELECT e.contract_id, e.date, e.kind, e.new_date, e.note FROM contract_exception e JOIN contract c ON c.id = e.contract_id WHERE c.site_id = ? AND c.business_id = ? ORDER BY e.date`, id, b
 	);
