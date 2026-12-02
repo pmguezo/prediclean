@@ -136,7 +136,11 @@ export interface Outcome {
 function periodOf(kind: 'week' | 'month' | 'year', anchor: ISODate) {
 	if (kind === 'week') return { from: startOfWeek(anchor), to: addDays(startOfWeek(anchor), 6) };
 	if (kind === 'month') return { from: startOfMonth(anchor), to: endOfMonth(anchor) };
-	return { from: anchor, to: addDays(anchor, 364) };
+	// twelve whole months, so that the ledger and the cash timeline share one computation
+	const from = startOfMonth(anchor);
+	let to = from;
+	for (let i = 0; i < 11; i++) to = addDays(endOfMonth(to), 1);
+	return { from, to: endOfMonth(to) };
 }
 
 function scenarioChanges(sid: number | null, from: ISODate, to: ISODate) {
@@ -164,10 +168,13 @@ function scenarioChanges(sid: number | null, from: ISODate, to: ISODate) {
 
 export function outcome(b: number, scenarioId: number | null, kind: 'week' | 'month' | 'year', anchor: ISODate): Outcome {
 	const { from, to } = periodOf(kind, anchor);
-	const l = ledger(b, from, to, scenarioId);
-	const m = measures(l.records, 'all', l.unattached.reduce((t, u) => t + u.cents, 0));
+	// one ledger covering the cash look-back and the period (memoised, shared with the cash timeline)
+	const l = ledger(b, startOfMonth(addDays(startOfMonth(from), -120)), endOfMonth(to), scenarioId);
+	const inPeriod = l.records.filter((r) => r.date >= from && r.date <= to);
+	const unattached = l.unattached.filter((u) => endOfMonth(`${u.month}-01`) >= from && endOfMonth(`${u.month}-01`) <= to).reduce((t, u) => t + u.cents, 0);
+	const m = measures(inPeriod, 'all', unattached);
 	const ch = scenarioChanges(scenarioId, from, to);
-	const cash = cashTimeline(b, from, kind === 'year' ? 12 : 1, scenarioId);
+	const cash = cashTimeline(b, startOfMonth(from), kind === 'year' ? 12 : 1, scenarioId);
 	const cap = kind === 'year' ? null : capacity(b, from, to, { scenarioId });
 	const target = econProfileAt(b, from).ownerTargetHourlyCents;
 	const name = scenarioId ? (one<{ name: string }>(`SELECT name FROM scenario WHERE id = ?`, scenarioId)?.name ?? 'Scénario') : 'Tournée confirmée';
@@ -184,7 +191,7 @@ export function outcome(b: number, scenarioId: number | null, kind: 'week' | 'mo
 		availableMin: cap ? cap.rows.reduce((t, r) => t + r.availableMin, 0) + ch.hours * 60 * (kind === 'week' ? 1 : 4.33) : 0,
 		usableGapMin: cap ? cap.rows.reduce((t, r) => t + r.usableGapMin, 0) : 0,
 		residualCents: m.gapToTargetCents - ch.extra + ch.altRev - Math.round((target * ch.altMin) / 60),
-		conflictDays: l.days.filter((d) => !d.feasible).length
+		conflictDays: l.days.filter((d) => !d.feasible && d.date >= from && d.date <= to).length
 	};
 }
 

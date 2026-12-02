@@ -51,11 +51,13 @@ function earnedByContractMonth(b: number, from: ISODate, to: ISODate, scenarioId
 	const l = ledger(b, startOfMonth(from), endOfMonth(to), scenarioId, { today });
 	const m = new Map<string, { contractId: number; site: string; customer: string | null; period: string; cents: number; unknown: number }>();
 	for (const r of l.records) {
-		if (r.state === 'past_unrecorded') continue;
+		// a monthly forfait is billed under its contract rule: a visit not yet recorded does not reduce it
+		if (r.state === 'past_unrecorded' && r.billingMode !== 'monthly') continue;
 		const k = `${r.contractId}|${monthKey(r.date)}`;
 		const x = m.get(k) ?? { contractId: r.contractId, site: r.site, customer: r.customer, period: monthKey(r.date), cents: 0, unknown: 0 };
-		if (r.revenueCents === null) x.unknown++;
-		else x.cents += r.revenueCents;
+		const cents = r.state === 'past_unrecorded' ? r.plannedRevenueCents : r.revenueCents;
+		if (cents === null) x.unknown++;
+		else x.cents += cents;
 		m.set(k, x);
 	}
 	for (const u of l.unattached) {

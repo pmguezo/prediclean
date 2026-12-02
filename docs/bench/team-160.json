@@ -1,0 +1,83 @@
+{
+  "at": "2026-12-02T20:11:56.798Z",
+  "host": "vps-623ea09f",
+  "cpus": 6,
+  "node": "v24.22.0",
+  "providers": "offline (estimations)",
+  "dataset": {
+    "people": 20,
+    "sites": 160,
+    "visitsPerWeek": 177,
+    "seedMs": 150
+  },
+  "solver": "recherche gloutonne bornée (2 passage(s), 17 collègue(s)), 65 ms ; solution faisable, pas forcément optimale",
+  "results": [
+    {
+      "name": "jour : toutes les tournées (20 personnes)",
+      "ms": [
+        46.3,
+        31,
+        27.9
+      ]
+    },
+    {
+      "name": "semaine : calendrier (roundView 7 j)",
+      "ms": [
+        366,
+        28.7,
+        30.8
+      ]
+    },
+    {
+      "name": "mois : grand livre",
+      "ms": [
+        282.1,
+        1.6,
+        0.6
+      ]
+    },
+    {
+      "name": "année : projection (grand livre 365 j)",
+      "ms": [
+        2215.8,
+        4.8
+      ]
+    },
+    {
+      "name": "Pilotage : vue du mois",
+      "ms": [
+        1361.3,
+        460.2
+      ]
+    },
+    {
+      "name": "réaffectation : contrôle d’une affectation",
+      "ms": [
+        95,
+        75.4,
+        71.4
+      ]
+    },
+    {
+      "name": "absence du jeudi : propositions",
+      "ms": [
+        91.5,
+        91.3
+      ]
+    },
+    {
+      "name": "devis récurrent (2 j/sem., 26 sem.)",
+      "ms": [
+        3935.9,
+        1757.1
+      ]
+    },
+    {
+      "name": "comparaison de scénario sur l’année",
+      "ms": [
+        4643.6,
+        703.6
+      ]
+    }
+  ]
+}

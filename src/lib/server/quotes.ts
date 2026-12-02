@@ -53,6 +53,7 @@ export interface QuoteLineInput {
 	supplies_cents?: number | null;
 	parking_cents?: number;
 	other_cents?: number;
+	worker_id?: number | null;
 	/** signed simulation facts for this line (route figures) */
 	token?: string | null;
 }
@@ -403,6 +404,7 @@ function createLineContracts(b: number, q: QuoteRow, rev: RevisionRow, siteId: n
 				supplies_cents: l.supplies_cents,
 				parking_cents: l.parking_cents,
 				other_cents: l.other_cents,
+				worker_id: l.worker_id ?? null,
 				scenario_id: scenarioId,
 				status: scenarioId ? 'proposed' : 'confirmed',
 				quote_id: q.id,

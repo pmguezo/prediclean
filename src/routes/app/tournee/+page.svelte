@@ -36,11 +36,26 @@
 	const range = $derived(view === 'week' ? { from: startOfWeek(anchor), to: addDays(startOfWeek(anchor), 6) } : { from: anchor, to: anchor });
 	const day = $derived(days.find((d) => d.date === selectedDate) ?? days[0] ?? null);
 
+	// team workspaces: one person's (or crew's) round at a time
+	let resource = $state<string>('');
+	let resources = $state.raw<{ value: string; label: string }[]>([]);
+	$effect(() => {
+		if (data.teamSize <= 1) return;
+		fetch(`/api/team/day?date=${today}`)
+			.then((r) => r.json())
+			.then((j) => {
+				resources = [
+					...j.people.filter((p: { kind: string }) => p.kind !== 'subcontractor').map((p: { id: number; name: string }) => ({ value: `w${p.id}`, label: p.name })),
+					...j.crews.map((c: { id: number; name: string }) => ({ value: `c${c.id}`, label: `${c.name} (équipe)` }))
+				];
+				if (!resource && resources[0]) resource = resources[0].value;
+			});
+	});
 	async function load() {
 		loading = true;
 		error = '';
 		try {
-			const res = await fetch(`/api/round?from=${range.from}&to=${range.to}`);
+			const res = await fetch(`/api/round?from=${range.from}&to=${range.to}${resource ? `&resource=${resource}` : ''}`);
 			if (!res.ok) throw new Error((await res.json()).message);
 			days = await res.json();
 			if (!days.some((d) => d.date === selectedDate)) selectedDate = days.find((d) => d.date === today)?.date ?? days[0]?.date;
@@ -53,6 +68,7 @@
 	$effect(() => {
 		void range.from;
 		void range.to;
+		void resource;
 		untrack(load);
 	});
 
@@ -243,7 +259,12 @@
 <svelte:head><title>Ma tournée · Prediclean</title></svelte:head>
 
 <div class="bar">
-	<h1>Ma tournée</h1>
+	<h1>{data.teamSize > 1 ? 'Tournées' : 'Ma tournée'}</h1>
+	{#if resources.length}
+		<label class="visually-hidden" for="res">Personne ou équipe</label>
+		<select id="res" bind:value={resource} style="width:auto">{#each resources as r (r.value)}<option value={r.value}>{r.label}</option>{/each}</select>
+		<a class="btn small ghost" href="/app/equipe/affectations">Affectations</a>
+	{/if}
 	<div class="row nav">
 		<button class="btn small" onclick={() => shift(-1)} aria-label={view === 'week' ? 'Semaine précédente' : 'Jour précédent'}>‹</button>
 		<button class="btn small" onclick={() => { anchor = today; selectedDate = today; }}>Aujourd’hui</button>

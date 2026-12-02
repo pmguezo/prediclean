@@ -1,7 +1,9 @@
 // Serializable day schedules for the calendar + map.
 import { buildDay, plannedVisits, type PlannedVisit } from './round.ts';
 import { getSettings } from './settings.ts';
-import { travelFn } from './geo/travel.ts';
+import { makeLoc, travelFn } from './geo/travel.ts';
+import { one } from './db/index.ts';
+import { crewsOf } from './ledger.ts';
 import { orderDay, reorderDay, simulateDay, type DaySchedule, type Stop } from '#lib/domain/schedule.ts';
 import { eachDay, type ISODate } from '#lib/domain/dates.ts';
 import { ValidationError } from './settings.ts';
@@ -122,12 +124,35 @@ export function toDayView(sched: DaySchedule, input: ReturnType<typeof buildDay>
 	};
 }
 
-export function roundView(b: number, from: ISODate, to: ISODate, scenarioId: number | null = null): DayView[] {
+/**
+ * Calendar days. Without a resource: the whole (solo) round. With `w<id>` or `c<id>`: one person's
+ * own round, or one crew's shared round (meeting point, driver's availability).
+ */
+export function roundView(b: number, from: ISODate, to: ISODate, scenarioId: number | null = null, resource: string | null = null): DayView[] {
 	const s = getSettings(b);
-	const all = plannedVisits(b, from, to, scenarioId);
+	let all = plannedVisits(b, from, to, scenarioId);
 	const travel = travelFn(b);
+	let workerId: number | null = null;
+	let meeting: { label: string; lat: number; lng: number } | null = null;
+	if (resource) {
+		const owner = one<{ id: number }>(`SELECT id FROM worker WHERE business_id = ? AND kind = 'owner' ORDER BY id LIMIT 1`, b)?.id ?? null;
+		if (resource.startsWith('c')) {
+			const crew = crewsOf(b).get(Number(resource.slice(1)));
+			if (!crew) throw new ValidationError('Équipe introuvable.');
+			all = all.filter((v) => v.crewId === crew.id);
+			workerId = crew.driver;
+			meeting = crew.meeting;
+		} else {
+			workerId = Number(resource.slice(1)) || owner;
+			all = all.filter((v) => !v.crewId && (v.workerId ?? owner) === workerId);
+		}
+	}
 	return eachDay(from, to).map((d) => {
-		const ctx = buildDay(b, d, { settings: s, visits: all.filter((v) => v.date === d) });
+		const ctx = buildDay(b, d, { settings: s, visits: all.filter((v) => v.date === d), workerId });
+		if (meeting) {
+			ctx.input.startLoc = makeLoc(meeting.lat, meeting.lng, meeting.label);
+			ctx.input.endLoc = ctx.input.startLoc;
+		}
 		return toDayView(simulateDay(ctx.input, travel), ctx.input, ctx.visits, ctx.unlocated);
 	});
 }

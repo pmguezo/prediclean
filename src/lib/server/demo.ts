@@ -3,6 +3,7 @@
 import { one, run, tx } from './db/index.ts';
 import { seedTemplates } from './workspace.ts';
 import { addDays, startOfWeek, todayParis } from '#lib/domain/dates.ts';
+import { seedCompany20, seedFictionalWeek } from './seeds.ts';
 
 export const DEMO_PREFIX = 'Exemple';
 
@@ -11,7 +12,10 @@ export function ensureDemoWorkspace(userId: string): number {
 		`SELECT b.id FROM membership m JOIN business b ON b.id = m.business_id WHERE m.user_id = ? AND b.is_demo = 1 LIMIT 1`,
 		userId
 	);
-	if (existing) return existing.id;
+	if (existing) {
+		seedFictionalWeek(existing.id);
+		return existing.id;
+	}
 	return tx(() => {
 		const b = run(`INSERT INTO business (name, is_demo) VALUES ('Tournée d''exemple', 1)`).lastInsertRowid as number;
 		run(`INSERT INTO membership (user_id, business_id, role) VALUES (?, ?, 'owner')`, userId, b);
@@ -23,8 +27,33 @@ export function ensureDemoWorkspace(userId: string): number {
 		);
 		seedTemplates(b);
 		seedDemoRound(b);
+		seedFictionalWeek(b);
 		return b;
 	});
+}
+
+/** A second fictional workspace: a 20-person company (team features, larger case). */
+export function ensureTeamDemoWorkspace(userId: string): number {
+	const existing = one<{ id: number }>(
+		`SELECT b.id FROM membership m JOIN business b ON b.id = m.business_id WHERE m.user_id = ? AND b.is_demo = 2 LIMIT 1`,
+		userId
+	);
+	if (existing) return existing.id;
+	const b = tx(() => {
+		const id = run(`INSERT INTO business (name, is_demo) VALUES ('Entreprise exemple (20 personnes)', 2)`).lastInsertRowid as number;
+		run(`INSERT INTO worker (business_id, name, is_owner, kind) VALUES (?, 'Dirigeant (exemple)', 1, 'owner')`, id);
+		const w = one<{ id: number }>(`SELECT id FROM worker WHERE business_id = ?`, id)!.id;
+		run(`INSERT INTO membership (user_id, business_id, role, worker_id) VALUES (?, ?, 'owner', ?)`, userId, id, w);
+		run(
+			`INSERT INTO settings (business_id, onboarded, base_label, base_lat, base_lng, working_days, day_start, day_end, hourly_value_cents, target_margin_bp, default_supplies_cents, legal_name, vat_regime)
+			 VALUES (?, 1, 'Dépôt (exemple)', 47.215, -1.56, '[1,2,3,4,5]', 420, 1080, 3200, 1000, 500, 'Entreprise Exemple Propreté (fictive)', 'assujetti')`,
+			id
+		);
+		seedTemplates(id);
+		return id;
+	});
+	seedCompany20(b);
+	return b;
 }
 
 export function seedDemoRound(b: number, today = todayParis()) {

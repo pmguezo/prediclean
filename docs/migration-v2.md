@@ -47,3 +47,9 @@ The built app was started on a copy of the restored database (port 3499, provide
 - Contract terms can carry the person who delivers them from a date (`contract_term.worker_id`), used for subcontracting.
 - New tables: `vehicle`, `receivable` (amount follows earned revenue until billed or fixed), `payment` (unique external reference: a re-imported payment is skipped), `cash_item`, `scenario_change`, `period_snapshot`; opening balance in settings.
 - No existing figure changes: economic profile values not yet entered default to 0 % turnover charges and 0 € fixed costs, and the Pilotage pages say so.
+
+## Migration 13 (milestone D)
+
+- Memberships gain a linked person (`worker_id`, set to the owner for existing owner rows) and a revocation date; team members are always placed in the workspace that invited them.
+- New tables `crew`, `crew_member`, `offer` (a unique index allows one accepted offer per visit); contract terms can name a crew and a required skill; visits gain a crew and an issue report; settings gain labour-rule switches (off by default).
+- Role scoping (owner / planner / employee / partner) is enforced in `hooks.server.ts` for pages, APIs, PDFs and CSV exports. Checked on the rehearsal server with `tests/e2e/v2-roles.mjs` (19/19). That script creates and then revokes two fictional accounts, so it is not run against the live preview.
