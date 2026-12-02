@@ -101,9 +101,9 @@ export function seedCompany20(b: number, today: ISODate = todayParis(), sites = 
 				site_id: s,
 				recurrence: i % 17 === 0 ? { kind: 'monthly_nth', weekday: wd, nth: 1 } : { kind: 'weekly', weekdays: twice ? [wd, ((wd + 1) % 5) + 1] : [wd], intervalWeeks: i % 9 === 0 ? 2 : 1 },
 				start_date: start,
-				duration_min: [45, 60, 75, 90, 120][i % 5],
+				duration_min: i % 8 === 0 ? 60 : [45, 60, 75, 90, 120][i % 5],
 				window_start: 420,
-				window_end: i % 4 === 0 ? 600 : 1020,
+				window_end: i % 8 === 0 ? 960 : i % 4 === 0 ? 600 : 1020,
 				billing_mode: monthly ? 'monthly' : 'per_visit',
 				price_cents: monthly ? 35000 + Math.round(rnd() * 60000) : 4500 + Math.round(rnd() * 4000)
 			});
