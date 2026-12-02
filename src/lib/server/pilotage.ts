@@ -53,7 +53,7 @@ export function pilotageHome(b: number, anchor: ISODate = todayParis()) {
 		to,
 		today,
 		finish: {
-			earnedCents: realised.expectedEndCents,
+			earnedCents: all.earnedCents,
 			stillPlannedCents: remaining.stillPlannedCents + unattached,
 			expectedEndCents: all.expectedEndCents,
 			pastUnrecordedCount: all.pastUnrecordedCount,
@@ -79,7 +79,7 @@ export function pilotageHome(b: number, anchor: ISODate = todayParis()) {
 			travelDelta: all.travelMin - snap.travelMin
 		},
 		cash: { months: cash.months, missing: cash.missing, openingKnown: cash.openingKnown },
-		capacity: cap.rows.map((r) => ({ worker: r.worker, kind: r.kind, availableMin: r.availableMin, siteMin: r.siteMin, travelMin: r.travelMin, breakMin: r.breakMin, adminMin: r.adminMin, freeMin: r.freeMin, usableGapMin: r.usableGapMin, gaps: r.usableGaps.slice(0, 5) })),
+		capacity: cap.rows.map((r) => ({ worker: r.worker, kind: r.kind, availableMin: r.availableMin, siteMin: r.siteMin, travelMin: r.travelMin, breakMin: r.breakMin, adminMin: r.adminMin, freeMin: r.freeMin, usableGapMin: r.usableGaps.filter((g) => g.date >= today).reduce((t, g) => t + g.end - g.start, 0), gaps: r.usableGaps.filter((g) => g.date >= today).slice(0, 5) })),
 		profile: { turnoverChargeBp: prof.turnoverChargeBp, turnoverChargeSource: prof.turnoverChargeSource, hourlyIncludes: prof.hourlyIncludes }
 	};
 }

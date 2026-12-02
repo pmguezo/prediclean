@@ -80,6 +80,22 @@ const overflow = await mob.evaluate(() => document.documentElement.scrollWidth -
 check('Aujourd’hui fits a phone screen', overflow <= 1, `overflow ${overflow}px`);
 await mob.screenshot({ path: (process.env.SHOTS ?? '/tmp') + '/v2-aujourdhui-mobile.png', fullPage: true });
 
+// ---------- milestone C ----------
+for (const [path, re] of [['/app/pilotage', /Où finira le mois/], ['/app/pilotage/tresorerie', /Trésorerie prévisionnelle/], ['/app/pilotage/portefeuille', /Rapprochement des trajets/], ['/app/pilotage/hypotheses', /Valeur retenue|profil/]]) {
+	await page.goto(base + path, { waitUntil: 'networkidle' });
+	await page.waitForTimeout(800);
+	check(`${path} loads`, re.test(await page.locator('main').innerText()));
+}
+await page.goto(base + '/app/pilotage/scenarios?action=reprice&contract=' + qv.contracts[0].id, { waitUntil: 'networkidle' });
+await page.fill('#sc-p', '62');
+await page.getByRole('button', { name: 'Simuler', exact: true }).click();
+await page.waitForSelector('th.alt', { timeout: 30000 });
+const cmpText = await page.locator('table.data').first().innerText();
+check('a reprice scenario is compared with the baseline', /Écart/.test(cmpText) && /CA gagné/.test(cmpText));
+const scs = (await api('/api/scenarios')).body.filter((x) => x.status === 'draft');
+for (const s of scs) await api('/api/scenarios/' + s.id, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'discard' }) });
+await page.screenshot({ path: (process.env.SHOTS ?? '/tmp') + '/v2-scenarios.png', fullPage: true });
+
 // clean up the demo round: end the signed contract
 for (const c of qv.contracts) await api('/api/contracts/' + c.id, { method: 'DELETE' });
 check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));

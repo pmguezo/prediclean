@@ -40,3 +40,10 @@ The built app was started on a copy of the restored database (port 3499, provide
 - New tables `availability_override`, `site_spec`, `day_close`; new columns for per-person bases, visit `earliest_start`/`worker_id`/`outcome_note`, business identity and VAT position (default: franchise en base, 20 % if switched to VAT, quotes valid 30 days).
 - Behaviour change, intended: a visit dragged to a time in the calendar now starts no earlier than that time (the pilot treated it only as an ordering hint; see the characterization tests).
 - Rehearsed on the restored copy together with migration 10; the browser smoke test (milestones A and B) passed on desktop and on a phone viewport.
+
+## Migration 12 (milestone C)
+
+- Workers get a kind (owner / employee / subcontractor), loaded hourly cost, per-visit rate, coordination minutes, paid hours; existing owners become `owner`.
+- Contract terms can carry the person who delivers them from a date (`contract_term.worker_id`), used for subcontracting.
+- New tables: `vehicle`, `receivable` (amount follows earned revenue until billed or fixed), `payment` (unique external reference: a re-imported payment is skipped), `cash_item`, `scenario_change`, `period_snapshot`; opening balance in settings.
+- No existing figure changes: economic profile values not yet entered default to 0 % turnover charges and 0 € fixed costs, and the Pilotage pages say so.

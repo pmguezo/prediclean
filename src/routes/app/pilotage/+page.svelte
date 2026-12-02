@@ -8,7 +8,7 @@
 	const h = $derived(data.home);
 	const monthLabel = $derived(new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(h.from + 'T00:00:00Z')));
 	const share = (part: number, total: number) => (total > 0 ? Math.max(0, Math.min(100, (part / total) * 100)) : 0);
-	const hours = (m: number) => `${Math.round(m / 6) / 10} h`;
+	const hours = (m: number) => `${(Math.round(m / 6) / 10).toLocaleString('fr-FR')} h`;
 	const FLAG: Record<string, string> = { below_goal: 'sous l’objectif', overrun: 'durée dépassée', neighbour_lost: 'voisins partis', renewal: 'renouvellement', missing_price: 'prix à définir', thin: 'marge mince' };
 	const CAT: Record<string, string> = { supplies: 'Fournitures', other: 'Parking, autres', vehicle: 'Véhicule (carburant, entretien)', subcontract: 'Sous-traitance', payroll: 'Salaires', charges: 'Charges sur le CA', fixed: 'Frais fixes', tax: 'Impôts et taxes', purchase: 'Achats' };
 	function month(n: number) {
@@ -117,7 +117,7 @@
 		<h2 id="h-cap">Capacité cette semaine</h2>
 		{#each h.capacity as c (c.worker)}
 			<p><strong>{c.worker}</strong> : {hours(c.availableMin)} disponibles, {hours(c.siteMin)} sur place, {hours(c.travelMin)} de route, {hours(c.breakMin + c.adminMin)} de pauses et d’administratif.</p>
-			<p class="small">Créneaux utilisables (au moins 1 h) : {hours(c.usableGapMin)}{#if c.gaps.length} — {c.gaps.map((g) => `${formatDateFr(g.date, { weekday: 'short', day: 'numeric' })} ${minutesToHHMM(g.start)}–${minutesToHHMM(g.end)}`).join(', ')}{/if}.</p>
+			<p class="small">Créneaux encore utilisables (au moins 1 h) : {hours(c.usableGapMin)}{#if c.gaps.length} — {c.gaps.map((g) => `${formatDateFr(g.date, { weekday: 'short', day: 'numeric' })} ${minutesToHHMM(g.start)}–${minutesToHHMM(g.end)}`).join(', ')}{/if}.</p>
 		{/each}
 		<p class="small"><a href="/app/tournee">Voir la semaine</a> · <a href="/app/carte">Chercher un chantier pour ces créneaux</a></p>
 	</section>
