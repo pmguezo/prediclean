@@ -1,0 +1,5 @@
+Client;Type;E-mail;Nom du site;Adresse;Code postal;Ville;Jours;Heure;Durée;Prix HT;Facturation;Début;Fin
+Cabinet Exemple Gestion (fictif);syndic;contact@exemple.invalid;Résidence Les Tilleuls (exemple);1 rue Fictive;44000;Nantes;jeudi;08:00;1 h;52;passage;2026-11-02;
+Cabinet Exemple Gestion (fictif);syndic;contact@exemple.invalid;Le Clos Verdi (exemple);3 rue Imaginaire;44000;Nantes;lundi, jeudi;14:00;45 min;;passage;2026-12-01;2027-06-30
+Société Exemple Conseil (fictive);entreprise;;Bureaux Erdre (exemple);10 allée Imaginaire;44300;Nantes;mardi;10:30;1h30;520;mois;2026-12-01;
+Copropriété Exemple (fictive);syndic;;Hall B (exemple);5 place Fictive;44100;Nantes;vendredi;07:00;20 min;gratuit;passage;2026-12-04;2026-12-04

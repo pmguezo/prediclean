@@ -3,6 +3,8 @@ import { getSettings, pricingSnapshot, type Settings } from './settings.ts';
 import { buildDay } from './round.ts';
 import { ensureLegs, makeLoc, travelFn } from './geo/travel.ts';
 import { one } from './db/index.ts';
+import { signPayload } from './sign.ts';
+import { planVersion } from './terms.ts';
 import { ValidationError } from './settings.ts';
 import { bindingConstraint, evaluateInsertions, type InsertionOption, type Leg, type Loc, type Stop } from '#lib/domain/schedule.ts';
 import { computePriceFloor, type PricingAssumptions } from '#lib/domain/pricing.ts';
@@ -60,8 +62,27 @@ export interface StopView {
 	locked: boolean;
 }
 
+/** Route figures of one simulated option, signed by the server (see sign.ts). */
+export interface OptionFacts {
+	b: number;
+	targetKey: string;
+	date: ISODate;
+	position: number;
+	start: number;
+	deltaTravelMin: number;
+	deltaMeters: number;
+	deltaWaitMin: number;
+	deltaCommittedMin: number;
+	onSiteMin: number;
+	uncertain: boolean;
+	planVersion: number;
+	issuedAt: string;
+}
+
 export interface OptionView {
 	id: string;
+	/** signed OptionFacts, handed back when the quote is saved */
+	token: string;
 	date: ISODate;
 	weekday: number;
 	position: number;
@@ -198,6 +219,7 @@ export async function simulate(b: number, req: SimRequest): Promise<SimResult> {
 			otherCents: other
 		});
 
+	const pv = planVersion(b);
 	const skippedDays: SimResult['skippedDays'] = [];
 	const days = eachDay(req.from, req.to).filter((d) => !req.weekdays?.length || req.weekdays.includes(isoWeekday(d)));
 	const travel = travelFn(b);
@@ -256,6 +278,10 @@ export async function simulate(b: number, req: SimRequest): Promise<SimResult> {
 	return {
 		options: top.map((o) => ({
 			id: `${o.date}#${o.position}`,
+			token: signPayload({
+				b, targetKey: target.key, date: o.date, position: o.position, start: o.start, deltaTravelMin: o.deltaTravelMin, deltaMeters: o.deltaMeters,
+				deltaWaitMin: o.deltaWaitMin, deltaCommittedMin: o.deltaCommittedMin, onSiteMin: o.onSiteMin, uncertain: o.uncertain, planVersion: pv, issuedAt: new Date().toISOString()
+			} satisfies OptionFacts),
 			date: o.date,
 			weekday: isoWeekday(o.date),
 			position: o.position,

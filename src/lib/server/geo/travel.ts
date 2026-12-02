@@ -30,13 +30,14 @@ export function bumpTravelEpoch() {
 	travelEpoch++;
 }
 
-const stmtCache = new WeakMap<object, Map<string, ReturnType<ReturnType<typeof getDb>['prepare']>>>();
+import type { Statement } from 'better-sqlite3';
+const stmtCache = new WeakMap<object, Map<string, Statement<unknown[]>>>();
 function stmt(sql: string) {
 	const db = getDb();
 	let m = stmtCache.get(db);
 	if (!m) stmtCache.set(db, (m = new Map()));
 	let st = m.get(sql);
-	if (!st) m.set(sql, (st = db.prepare(sql)));
+	if (!st) m.set(sql, (st = db.prepare<unknown[]>(sql)));
 	return st;
 }
 

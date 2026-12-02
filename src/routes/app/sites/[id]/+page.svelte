@@ -76,7 +76,7 @@
 		await api(`/api/sites/${data.site.id}`, 'DELETE');
 		await goto('/app/clients');
 	}
-	function startRecord(t: { contractId: number; date: string; duration: number; revenue: number }) {
+	function startRecord(t: { contractId: number; date: string; duration: number; revenue: number | null }) {
 		recording = { contractId: t.contractId, date: t.date, minutes: t.duration, km: null, supplies: null, other: 0, revenue: t.revenue, note: '' };
 	}
 	async function saveRecord(e: SubmitEvent) {

@@ -53,7 +53,7 @@ function parse(r: TermRow): Term {
 }
 
 /** Normalise and validate a full set of term fields. Price: null/undefined → missing; 0 only when explicitly free. */
-export function validateTerm(t: Partial<TermFields> & { price_status?: PriceStatus | null }, ctx: { startDate?: ISODate } = {}): TermFields {
+export function validateTerm(t: Partial<Omit<TermFields, 'price_status'>> & { price_status?: PriceStatus | null }, ctx: { startDate?: ISODate } = {}): TermFields {
 	const recurrence = validateRecurrence(t.recurrence);
 	const d = Math.round(Number(t.duration_min));
 	if (!(d >= 5 && d <= 720)) throw new ValidationError('La durée doit être comprise entre 5 min et 12 h.', 'duration_min');
@@ -198,7 +198,7 @@ export interface TermChangeOpts {
  * Change what is sold from a date. Earlier periods keep their terms; closed visits keep
  * their frozen figures. A change dated in the past needs a reason.
  */
-export function changeTerms(b: number, contractId: number, changes: Partial<TermFields> & { price_status?: PriceStatus | null }, o: TermChangeOpts) {
+export function changeTerms(b: number, contractId: number, changes: Partial<Omit<TermFields, 'price_status'>> & { price_status?: PriceStatus | null }, o: TermChangeOpts) {
 	const c = one<{ id: number; start_date: string; end_date: string | null; scenario_id: number | null }>(
 		`SELECT id, start_date, end_date, scenario_id FROM contract WHERE id = ? AND business_id = ?`,
 		contractId, b
@@ -210,7 +210,7 @@ export function changeTerms(b: number, contractId: number, changes: Partial<Term
 	const terms = termsByContract([contractId]).get(contractId) ?? [];
 	const cur = termAt(terms, from);
 	if (!cur) throw new ValidationError('Contrat sans conditions.');
-	const next: Partial<TermFields> & { price_status?: PriceStatus | null } = { ...cur, ...changes };
+	const next: Partial<Omit<TermFields, 'price_status'>> & { price_status?: PriceStatus | null } = { ...cur, ...changes };
 	if ('price_cents' in changes && !('price_status' in changes)) next.price_status = undefined;
 	if (changes.recurrence && !changes.anchor_date) next.anchor_date = from;
 	const f = validateTerm(next, { startDate: c.start_date });

@@ -137,7 +137,7 @@ describe('import commit', () => {
 			{ customer: 'SYNDIC  alpha', site: 'Résidence 2', address: '2 rue X', lat: 47.25, lng: -1.56, geocodeStatus: 'ok' },
 			{ customer: '', site: '', address: '' }
 		] as never);
-		expect(r).toEqual({ customers: 1, sites: 2, contracts: 1 });
+		expect(r).toMatchObject({ customers: 1, sites: 2, contracts: 1, skipped: [] });
 		const n = one<{ n: number }>(`SELECT count(*) n FROM customer WHERE business_id = ? AND name LIKE 'Syndic%'`, b)!.n;
 		expect(n).toBe(1);
 	});
@@ -146,7 +146,7 @@ describe('import commit', () => {
 		expect(() =>
 			commitImport(b, [
 				{ customer: 'Beta', site: 'Ok', address: '3 rue', lat: 47.2, lng: -1.5, geocodeStatus: 'ok' },
-				{ customer: 'Beta', site: 'Bad', address: '4 rue', lat: 47.2, lng: -1.5, geocodeStatus: 'ok', weekdays: [2], duration: 2 }
+				{ customer: 'Beta', site: 'Bad', address: '4 rue', lat: 47.3, lng: -1.4, geocodeStatus: 'ok', weekdays: [2], duration: 2 }
 			] as never)
 		).toThrow();
 		expect(one<{ n: number }>(`SELECT count(*) n FROM site WHERE business_id = ?`, b)!.n).toBe(before);
