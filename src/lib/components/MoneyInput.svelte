@@ -7,7 +7,8 @@
 		hint = '',
 		allowEmpty = false,
 		empty = $bindable(false),
-		onchange
+		onchange,
+		onfocus
 	}: {
 		id: string;
 		label: string;
@@ -17,6 +18,7 @@
 		allowEmpty?: boolean;
 		empty?: boolean;
 		onchange?: () => void;
+		onfocus?: () => void;
 	} = $props();
 
 	const toText = (c: number | null | undefined) => (c === null || c === undefined ? '' : (c / 100).toLocaleString('fr-FR', { maximumFractionDigits: 2, useGrouping: false }));
@@ -67,6 +69,7 @@
 			inputmode="decimal"
 			bind:value={text}
 			oninput={commit}
+			{onfocus}
 			aria-invalid={invalid}
 			aria-describedby={hint ? `${id}-hint` : undefined}
 		/>

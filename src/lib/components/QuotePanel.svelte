@@ -13,7 +13,8 @@
 		target,
 		scenarios,
 		onresimulate,
-		onapplied
+		onapplied,
+		existingQuote = null
 	}: {
 		option: OptionView;
 		sim: SimResult;
@@ -22,6 +23,7 @@
 		scenarios: { id: number; name: string }[];
 		onresimulate: () => void;
 		onapplied: (r: { contractId: number | null; quoteId: number; scenarioId?: number | null; mode: string }) => void;
+		existingQuote?: { id: number; ref: string | null; rev: number; status: string } | null;
 	} = $props();
 
 	// editable assumptions — start from the simulation's values
@@ -214,76 +216,143 @@
 		};
 	}
 
-	async function apply(kind: 'draft' | 'scenario' | 'confirm') {
-		if (!result.ok) return;
+	// ---- persistent quote: created at the first UI action, then saved as a draft revision
+	const clientKey = typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `q-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+	let quote = $state<{ id: number; ref: string | null; rev: number; status: string; revision: { state: string; floorCents: number | null; lines: { floor: { floorCents: number } | null; floorNote: string | null }[] } } | null>(
+		untrack(() => (existingQuote ? { id: existingQuote.id, ref: existingQuote.ref, rev: existingQuote.rev, status: existingQuote.status, revision: { state: 'draft', floorCents: null, lines: [] } } : null))
+	);
+	let free = $state(false);
+	let proration = $state<'full' | 'calendar_days' | 'scheduled_visits'>('full');
+	let validUntil = $state('');
+	let saveState = $state<'idle' | 'saving' | 'saved' | 'error'>('idle');
+	const pendingKeys: Record<string, string> = {};
+	const keyFor = (action: string) => (pendingKeys[action] ??= crypto.randomUUID());
+
+	function line() {
+		const fixedStart = (request.fixedStart as number | null) ?? null;
+		return {
+			key: 'main',
+			recurrence: frequency === 'once' ? { kind: 'once', date: option.date } : { kind: 'weekly', weekdays: [option.weekday], intervalWeeks },
+			start_date: option.date,
+			end_date: frequency === 'once' ? option.date : untilDate || null,
+			duration_min: option.onSiteMin,
+			window_start: request.windowStart,
+			window_end: request.windowEnd,
+			fixed_start: fixedStart,
+			preferred_start: option.start,
+			billing_mode: mode,
+			price_cents: free ? 0 : price,
+			price_status: free ? 'free' : price === null ? 'missing' : 'set',
+			proration,
+			supplies_cents: supplies,
+			parking_cents: parking ?? 0,
+			other_cents: other ?? 0,
+			token: option.token
+		};
+	}
+
+	async function call(url: string, method: string, payload: unknown, key?: string) {
+		const res = await fetch(url, {
+			method,
+			headers: { 'content-type': 'application/json', ...(key ? { 'idempotency-key': key } : {}) },
+			body: JSON.stringify(payload)
+		});
+		const j = await res.json().catch(() => ({}));
+		if (!res.ok) throw new Error(j.message ?? 'Enregistrement impossible');
+		return j;
+	}
+
+	async function ensureQuote() {
+		if (quote) return quote;
+		const q = await call('/api/quotes', 'POST', {
+			action: 'open',
+			clientKey,
+			title: target.label,
+			target: { siteId: target.siteId, prospectId: target.prospectId, lat: target.lat, lng: target.lng, label: target.label, address: target.address },
+			customer: target.needsSite && customerName ? { name: customerName, kind: 'syndic' } : null
+		});
+		quote = q;
+		return q;
+	}
+
+	async function saveDraft() {
+		const q = await ensureQuote();
+		saveState = 'saving';
+		try {
+			quote = await call(`/api/quotes/${q.id}`, 'PUT', {
+				title: target.label,
+				target: { siteId: target.siteId, prospectId: target.prospectId, lat: target.lat, lng: target.lng, label: target.label, address: target.address },
+				customer: target.needsSite && customerName ? { name: customerName, kind: 'syndic' } : null,
+				lines: [line()],
+				assumptions: currentAssumptions(),
+				inputs: { sentence, recurring, frequency, intervalWeeks },
+				valid_until: validUntil || null
+			});
+			saveState = 'saved';
+		} catch (e) {
+			saveState = 'error';
+			throw e;
+		}
+	}
+
+	// autosave once the quote exists (debounced): the draft is always reopenable
+	let timer: ReturnType<typeof setTimeout> | null = null;
+	$effect(() => {
+		void [price, free, mode, frequency, intervalWeeks, untilDate, proration, supplies, parking, other, hourly, perKmText, marginPct, ohHour, ohVisit, paidWaiting, customerName];
+		if (!untrack(() => quote) || untrack(() => quote?.status) === 'accepted') return;
+		if (timer) clearTimeout(timer);
+		timer = setTimeout(() => saveDraft().catch(() => {}), 900);
+	});
+
+	async function apply(kind: 'draft' | 'sent' | 'scenario' | 'confirm') {
+		if (!result.ok || busy) return;
 		errorMsg = '';
 		message = '';
-		if (kind !== 'draft' && (price === null || price <= 0)) {
-			errorMsg = 'Indiquez le prix que vous proposez avant de l’ajouter à vos prévisions.';
+		if ((kind === 'confirm' || kind === 'sent') && price === null && !free) {
+			errorMsg = 'Indiquez le prix convenu (ou cochez « passage gratuit ») avant de continuer. Un brouillon peut rester sans prix.';
 			return;
 		}
 		if (kind === 'confirm' && !confirm('Ajouter ce chantier à votre tournée confirmée ? Il comptera dans vos prévisions.')) return;
 		busy = true;
-		const fixed = (request.fixedStart as number | null) ?? null;
-		const payload = {
-			title: target.label,
-			target: { siteId: target.siteId, prospectId: target.prospectId, lat: target.lat, lng: target.lng, label: target.label, address: target.address },
-			customer: target.needsSite && customerName ? { name: customerName, kind: 'syndic' } : null,
-			contract: {
-				recurrence: frequency === 'once' ? { kind: 'once', date: option.date } : { kind: 'weekly', weekdays: [option.weekday], intervalWeeks },
-				start_date: option.date,
-				end_date: frequency === 'once' ? option.date : untilDate || null,
-				duration_min: option.onSiteMin,
-				window_start: request.windowStart,
-				window_end: request.windowEnd,
-				fixed_start: fixed,
-				preferred_start: option.start,
-				billing_mode: mode,
-				price_cents: price ?? 0,
-				supplies_cents: supplies,
-				parking_cents: parking ?? 0,
-				other_cents: other ?? 0
-			},
-			snapshot: {
-				assumptions: currentAssumptions(),
-				inputs: {
-					date: option.date,
-					start: option.start,
-					deltaTravelMin: option.deltaTravelMin,
-					deltaMeters: option.deltaMeters,
-					deltaWaitMin: option.deltaWaitMin,
-					deltaCommittedMin: option.deltaCommittedMin,
-					onSiteMin: option.onSiteMin,
-					displaced: option.displaced,
-					newLegs: option.newLegs,
-					suppliesCents: supplies,
-					parkingCents: parking,
-					otherCents: other,
-					frequency,
-					intervalWeeks,
-					recurring
-				},
-				result: { ...result.r, sentence, check },
-				floor_cents: result.r.floorCents
-			},
-			mode: kind,
-			scenarioId: kind === 'scenario' && scenarioChoice !== 'new' ? Number(scenarioChoice) : null,
-			scenarioName: kind === 'scenario' && scenarioChoice === 'new' ? scenarioName || `Avec ${target.label}` : null
-		};
 		try {
-			const res = await fetch('/api/quotes', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
-			const j = await res.json();
-			if (!res.ok) {
-				errorMsg = j.message ?? 'Enregistrement impossible';
+			if (timer) clearTimeout(timer);
+			await saveDraft();
+			const q = quote!;
+			if (kind === 'sent') {
+				quote = await call(`/api/quotes/${q.id}`, 'POST', { action: 'sent', validUntil: validUntil || null });
+				message = `Devis ${q.ref} marqué comme envoyé : cette version est figée. Une modification créera une nouvelle version.`;
+				onapplied({ contractId: null, quoteId: q.id, mode: kind });
 				return;
 			}
+			if (kind === 'draft') {
+				message = `Devis ${q.ref} enregistré (brouillon, version ${quote!.rev}). Retrouvez-le dans Devis.`;
+				onapplied({ contractId: null, quoteId: q.id, mode: kind });
+				return;
+			}
+			const action = kind === 'confirm' ? 'sign' : 'scenario';
+			const r = await call(
+				`/api/quotes/${q.id}`,
+				'POST',
+				{
+					action,
+					rev: quote!.rev,
+					scenarioId: kind === 'scenario' && scenarioChoice !== 'new' ? Number(scenarioChoice) : null,
+					scenarioName: kind === 'scenario' && scenarioChoice === 'new' ? scenarioName || `Prendre ${target.label}` : null
+				},
+				keyFor(action)
+			);
+			delete pendingKeys[action];
+			quote = r.quote;
 			message =
-				kind === 'draft'
-					? 'Devis enregistré (brouillon). Les hypothèses du jour y sont figées.'
-					: kind === 'scenario'
-						? 'Ajouté au scénario. Votre tournée confirmée ne change pas tant que vous n’acceptez pas le scénario.'
+				kind === 'scenario'
+					? 'Ajouté au scénario. Votre tournée confirmée ne change pas tant que vous n’acceptez pas le scénario.'
+					: r.already
+						? 'Ce devis était déjà signé : aucun doublon n’a été créé.'
 						: 'Chantier ajouté à votre tournée confirmée.';
-			onapplied({ ...j, mode: kind });
+			onapplied({ contractId: r.contractIds?.[0] ?? null, quoteId: q.id, scenarioId: r.scenarioId ?? null, mode: kind });
+		} catch (e) {
+			// the idempotency key is kept: a retry of the same action cannot duplicate anything
+			errorMsg = (e as Error).message || 'Connexion perdue : réessayez, rien ne sera créé en double.';
 		} finally {
 			busy = false;
 		}
@@ -436,7 +505,11 @@
 		<label><input type="radio" bind:group={mode} value="monthly" /> Forfait mensuel</label>
 	</fieldset>
 	<div class="grid-2">
-		<MoneyInput id="q-price" label="Prix proposé" unit={mode === 'per_visit' ? '€ HT / passage' : mode === 'hourly' ? '€ HT / h' : '€ HT / mois'} bind:cents={price} allowEmpty />
+		<div>
+			<MoneyInput id="q-price" label="Prix proposé" unit={mode === 'per_visit' ? '€ HT / passage' : mode === 'hourly' ? '€ HT / h' : '€ HT / mois'} bind:cents={price} allowEmpty onfocus={() => ensureQuote().catch(() => {})} />
+			<label class="check small"><input type="checkbox" bind:checked={free} /> Passage gratuit (0 € voulu)</label>
+			{#if price === null && !free}<p class="small muted">Sans prix, le devis reste un brouillon « prix à définir » : il compte dans vos prévisions comme un manque, jamais comme 0 €.</p>{/if}
+		</div>
 		<div class="field">
 			<label for="q-freq">Fréquence</label>
 			<select id="q-freq" bind:value={frequency}>
@@ -455,6 +528,16 @@
 			</div>
 		{/if}
 	</div>
+	{#if mode === 'monthly'}
+		<div class="field">
+			<label for="q-pro">Mois incomplets (début, fin, absences)</label>
+			<select id="q-pro" bind:value={proration}>
+				<option value="full">Forfait plein : le montant entier chaque mois avec au moins un passage</option>
+				<option value="calendar_days">Prorata des jours du mois couverts par le contrat</option>
+				<option value="scheduled_visits">Prorata des passages prévus par rapport au mois complet</option>
+			</select>
+		</div>
+	{/if}
 	{#if mode === 'monthly' && frequency === 'weekly'}
 		<p class="small muted">
 			Volume retenu : {visitsPerYear} passages par an, soit {visitsPerMonth.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} par mois en moyenne. Un mois à 5 {weekday}s
@@ -523,8 +606,21 @@
 			<input id="q-cust" type="text" bind:value={customerName} placeholder="Ex. le syndic de l’immeuble" />
 		</div>
 	{/if}
+	{#if quote}
+		<p class="small" role="status">
+			Devis <strong>{quote.ref}</strong>, version {quote.rev}{quote.status === 'sent' ? ' (envoyée, figée)' : ''} ·
+			{saveState === 'saving' ? 'enregistrement…' : saveState === 'saved' ? 'brouillon enregistré' : saveState === 'error' ? 'enregistrement en échec, réessayez' : 'brouillon'}
+			{#if quote.revision?.floorCents != null}· plancher recalculé par le serveur : {formatEur(quote.revision.floorCents)}{/if}
+			· <a href="/app/devis/{quote.id}">ouvrir le devis</a>
+		</p>
+	{/if}
 	<div class="next">
 		<button class="btn" onclick={() => apply('draft')} disabled={busy || !result.ok}>Enregistrer le devis</button>
+		<span class="sent">
+			<label class="small" for="q-valid">Valable jusqu’au</label>
+			<input id="q-valid" type="date" bind:value={validUntil} />
+			<button class="btn" onclick={() => apply('sent')} disabled={busy || !result.ok}>Je l’ai envoyé</button>
+		</span>
 		<div class="scen">
 			<label for="q-scen" class="visually-hidden">Scénario</label>
 			<select id="q-scen" bind:value={scenarioChoice}>
@@ -662,6 +758,15 @@
 		flex-wrap: wrap;
 		gap: 0.6rem;
 		align-items: center;
+	}
+	.sent {
+		display: inline-flex;
+		gap: 0.4rem;
+		align-items: center;
+		flex-wrap: wrap;
+	}
+	.sent input {
+		width: auto;
 	}
 	.scen {
 		display: flex;

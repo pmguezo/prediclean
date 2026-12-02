@@ -15,6 +15,7 @@
 		{ href: '/app', label: 'Accueil' },
 		{ href: '/app/clients', label: 'Clients et sites' },
 		{ href: '/app/prospects', label: 'Prospects' },
+		{ href: '/app/devis', label: 'Devis' },
 		{ href: '/app/previsions', label: 'Prévisions' },
 		{ href: '/app/import', label: 'Importer un tableau' },
 		{ href: '/app/modeles', label: 'Modèles de message' },

@@ -15,11 +15,28 @@
 	let f = $state.raw<null | {
 		from: string;
 		to: string;
-		actual: Totals & { estimateRevenueCents: number; estimateMinutes: number };
+		actual: Totals & { estimateRevenueCents: number; estimateMinutes: number; estimatedRates: number };
 		confirmed: Totals;
 		scenario: Totals | null;
-		reconciliation: { contractId: number; site: string; priceCents: number; visits: number; allocations: { date: string; allocated: number; completed: boolean; actual: number | null }[]; recordedCents: number; remainingCents: number; rule: string }[];
+		pastUnrecorded: { count: number; revenueCents: number; dates: string[] };
+		missingPrice: { contractId: number; site: string; visits: number }[];
+		assumptionVersions: { effectiveFrom: string; source: string; provenance: string | null }[];
+		reconciliation: { contractId: number; site: string; priceCents: number | null; prorationLabel: string; recognisedCents: number | null; unattachedCents: number; visits: number; allocations: { date: string; allocated: number | null; completed: boolean; actual: number | null }[]; recordedCents: number; remainingCents: number | null; rule: string }[];
 	}>(null);
+	type Preview = {
+		stale: boolean;
+		currentVersion: number;
+		conflicts: { key: string; date: string; message: string; excessMin: number; baselineExcessMin: number }[];
+		preexisting: { key: string; date: string; message: string }[];
+		appointments: { added: { site: string; date: string }[]; removed: { site: string; date: string }[]; shifted: { site: string; date: string; start: number | null; fromStart: number }[] };
+		termChanges: { site: string; from: string; changes: Record<string, { old: unknown; new: unknown }> }[];
+		lostPins: { site: string; date: string }[];
+		days: { date: string; status: string }[];
+	};
+	let preview = $state.raw<Preview | null>(null);
+	let ack = $state<string[]>([]);
+	let priceEdit = $state<{ id: number; cents: number | null } | null>(null);
+	let acceptKey: string | null = null;
 	let loading = $state(false);
 	let msg = $state('');
 	let err = $state('');
@@ -116,24 +133,51 @@
 			scenarioId = j.id;
 		} else err = j.message;
 	}
-	async function accept() {
-		if (!current || !confirm(`Accepter « ${current.name} » ? Les ajouts deviennent des passages confirmés et les retraits arrêtent les contrats concernés.`)) return;
-		const r = await act({ action: 'accept' });
-		if (r) {
-			msg = r.already ? 'Ce scénario était déjà accepté : rien n’a été ajouté une seconde fois.' : `Scénario accepté : ${r.promoted} ajout(s) confirmé(s), ${r.ended} contrat(s) arrêté(s).`;
-			scenarioId = null;
+	async function review() {
+		if (!current) return;
+		err = '';
+		const res = await fetch(`/api/scenarios/${current.id}`);
+		const j = await res.json();
+		if (!res.ok) err = j.message ?? 'Aperçu impossible';
+		else {
+			preview = j;
+			ack = [];
 		}
 	}
+	async function accept() {
+		if (!current || !preview) return;
+		acceptKey ??= crypto.randomUUID();
+		msg = '';
+		err = '';
+		const res = await fetch(`/api/scenarios/${current.id}`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json', 'idempotency-key': acceptKey },
+			body: JSON.stringify({ action: 'accept', reviewedVersion: preview.currentVersion, acknowledge: ack })
+		});
+		const r = await res.json();
+		if (!res.ok) {
+			err = r.message ?? 'Acceptation impossible';
+			if (res.status === 409) await review();
+			return;
+		}
+		acceptKey = null;
+		msg = r.already ? 'Ce scénario était déjà accepté : rien n’a été ajouté une seconde fois.' : `Scénario accepté : ${r.promoted} ajout(s) confirmé(s), ${r.ended} contrat(s) arrêté(s), ${r.termsApplied} changement(s) de conditions.`;
+		preview = null;
+		scenarioId = null;
+		await invalidateAll();
+	}
+	$effect(() => {
+		void scenarioId;
+		preview = null;
+	});
 	async function discard() {
 		if (!current || !confirm(`Abandonner « ${current.name} » ? Votre tournée confirmée ne change pas.`)) return;
 		if (await act({ action: 'discard' })) scenarioId = null;
 	}
-	async function changePrice(c: { id: number; price_cents: number }) {
-		const v = prompt('Nouveau prix HT (même unité) dans ce scénario :', (c.price_cents / 100).toString().replace('.', ','));
-		if (!v) return;
-		const cents = Math.round(Number(v.replace(',', '.')) * 100);
-		if (!Number.isFinite(cents)) return;
-		await act({ action: 'modify', contractId: c.id, changes: { price_cents: cents }, fromDate: removeFrom });
+	async function savePrice(e: SubmitEvent) {
+		e.preventDefault();
+		if (!priceEdit) return;
+		if (await act({ action: 'modify', contractId: priceEdit.id, changes: { price_cents: priceEdit.cents }, fromDate: removeFrom, reason: 'Revalorisation simulée' })) priceEdit = null;
 	}
 </script>
 
@@ -188,6 +232,24 @@
 				{/each}
 			</tbody>
 		</table>
+		{#if f.confirmed.missingPriceVisits > 0}
+			<p class="small notice warn">
+				<strong>Prévision incomplète :</strong> {f.confirmed.missingPriceVisits} passage(s) sans prix ({f.missingPrice.map((m) => m.site).join(', ')}).
+				Leur chiffre d’affaires est inconnu, pas nul : le total ci-dessus ne le compte pas. Indiquez le prix depuis la fiche du site.
+			</p>
+		{/if}
+		{#if f.pastUnrecorded.count > 0}
+			<p class="small notice warn">
+				{f.pastUnrecorded.count} passage(s) passé(s) pas encore relevé(s) ({formatEur(f.pastUnrecorded.revenueCents)} prévus). Ils restent dans la prévision confirmée tant que vous ne les marquez pas faits, partiels ou non faits.
+			</p>
+		{/if}
+		{#if f.confirmed.freeVisits > 0}<p class="small muted">{f.confirmed.freeVisits} passage(s) gratuit(s) voulu(s), comptés à 0 €.</p>{/if}
+		{#if f.actual.estimatedRates > 0}<p class="small muted">{f.actual.estimatedRates} passage(s) relevé(s) avant le gel des taux : valorisés avec les hypothèses en vigueur à leur date.</p>{/if}
+		{#if f.assumptionVersions.length > 0}
+			<details class="small"><summary>Hypothèses utilisées sur la période</summary>
+				<ul>{#each f.assumptionVersions as v (v.effectiveFrom)}<li>En vigueur à partir du {v.effectiveFrom === '2000-01-01' ? 'début' : formatDateFr(v.effectiveFrom)} ({v.source}){v.provenance ? ` : ${v.provenance}` : ''}</li>{/each}</ul>
+			</details>
+		{/if}
 		{#if f.confirmed.uncertainLegs > 0 || (f.scenario?.uncertainLegs ?? 0) > 0}
 			<p class="small notice warn">Certains trajets sont encore estimés à vol d’oiseau ({f.confirmed.uncertainLegs} dans la prévision{f.scenario ? `, ${f.scenario.uncertainLegs} dans le scénario` : ''}). Ils seront remplacés par l’itinéraire réel dès qu’il est calculé.</p>
 		{/if}
@@ -199,7 +261,7 @@
 		{/if}
 		<p class="small muted">
 			Marge restante = chiffre d’affaires − temps valorisé − véhicule − fournitures − frais. Le temps valorisé est un coût économique (la valeur de votre heure), pas une dépense.
-			Un forfait mensuel compte une fois par mois et se répartit à parts égales sur les passages du mois.
+			Un forfait mensuel suit la règle de son contrat (forfait plein ou prorata) ; le montant du mois se répartit à parts égales sur ses passages.
 		</p>
 	</div>
 
@@ -207,9 +269,9 @@
 		<section class="panel block">
 			<h2>Forfaits mensuels du mois</h2>
 			{#each f.reconciliation as r (r.contractId)}
-				<p><strong>{r.site}</strong> : {r.rule}</p>
-				<p class="small">Relevé à ce jour : {formatEur(r.recordedCents)} · reste à relever : {formatEur(r.remainingCents)}</p>
-				<ul class="small">{#each r.allocations as a (a.date)}<li>{a.date} : {formatEur(a.allocated)} {a.completed ? '(fait)' : ''}</li>{/each}</ul>
+				<p><strong>{r.site}</strong> ({r.prorationLabel}) : {r.rule}</p>
+				<p class="small">Relevé à ce jour : {formatEur(r.recordedCents)} · reste à relever : {r.remainingCents === null ? 'inconnu (prix à définir)' : formatEur(r.remainingCents)}</p>
+				<ul class="small">{#each r.allocations as a (a.date)}<li>{a.date} : {a.allocated === null ? 'à définir' : formatEur(a.allocated)} {a.completed ? '(fait)' : ''}</li>{/each}</ul>
 			{/each}
 		</section>
 	{/if}
@@ -231,6 +293,8 @@
 					<li>
 						{#if i.kind === 'ajout'}<span class="tag marker">ajout</span> {i.label} · {i.recurrenceText} · {formatEur(i.price_cents ?? 0)} · dès le {i.from_date}
 							<button class="btn small ghost" onclick={() => act({ action: 'remove', contractId: i.contract_id })}>Retirer du scénario</button>
+						{:else if i.kind === 'modification'}<span class="tag eau">conditions</span> {i.label} à partir du {i.from_date}{i.price_cents !== null ? ` : ${formatEur(i.price_cents)}` : ''}
+							<button class="btn small ghost" onclick={() => act({ action: 'restore', contractId: i.contract_id })}>Annuler la modification</button>
 						{:else}<span class="tag danger">retrait</span> {i.label} à partir du {i.from_date}
 							<button class="btn small ghost" onclick={() => act({ action: 'restore', contractId: i.contract_id })}>Annuler le retrait</button>
 						{/if}
@@ -245,16 +309,51 @@
 						<li>
 							{c.site} · {c.recurrence} · {formatEur(c.price_cents)}
 							<button class="btn small ghost" onclick={() => act({ action: 'remove', contractId: c.id, fromDate: removeFrom })}>Retirer</button>
-							<button class="btn small ghost" onclick={() => changePrice(c)}>Changer le prix</button>
+							<button class="btn small ghost" onclick={() => (priceEdit = { id: c.id, cents: c.price_cents })}>Changer le prix</button>
+							{#if priceEdit?.id === c.id}
+								<form class="row" onsubmit={savePrice}>
+									<label for="pe-{c.id}">Nouveau prix HT à partir du {formatDateFr(removeFrom)}</label>
+									<input id="pe-{c.id}" type="number" min="0" step="0.01" value={(priceEdit.cents ?? 0) / 100} oninput={(e) => (priceEdit = { id: c.id, cents: Math.round(Number((e.target as HTMLInputElement).value) * 100) })} style="width:8rem" />
+									<button class="btn small primary" type="submit">Simuler</button>
+									<button class="btn small" type="button" onclick={() => (priceEdit = null)}>Annuler</button>
+								</form>
+							{/if}
 						</li>
 					{/each}
 				</ul>
 			</details>
 			<div class="row">
 				<a class="btn" href="/app/simuler?scenario={current.id}">Ajouter un chantier à ce scénario</a>
-				<button class="btn primary" onclick={accept}>Accepter le scénario</button>
+				<button class="btn primary" onclick={review}>Vérifier avant d’accepter</button>
 				<button class="btn danger" onclick={discard}>Abandonner</button>
 			</div>
+			{#if preview}
+				<div class="review panel" aria-live="polite">
+					<h3>Ce qui changera si vous acceptez</h3>
+					{#if preview.stale}<p class="notice warn small">La tournée confirmée a changé depuis la création de ce scénario : les différences ci-dessous sont recalculées sur la version actuelle.</p>{/if}
+					<p class="small">
+						{preview.appointments.added.length} passage(s) ajouté(s), {preview.appointments.removed.length} retiré(s), {preview.appointments.shifted.length} décalé(s) sur les 8 prochaines semaines.
+						Jours faisables : {preview.days.filter((d) => d.status === 'feasible').length}, avec un conflit déjà présent : {preview.days.filter((d) => d.status === 'pre_existing').length}, avec un conflit nouveau ou aggravé : {preview.days.filter((d) => d.status === 'new_or_worsened').length}.
+					</p>
+					{#each preview.termChanges as t (t.site + t.from)}
+						<p class="small"><strong>{t.site}</strong> à partir du {formatDateFr(t.from)} : {Object.entries(t.changes).map(([k, v]) => `${k === 'price_cents' ? 'prix' : k} ${typeof v.old === 'number' && k.endsWith('cents') ? formatEur(v.old) : String(v.old)} → ${typeof v.new === 'number' && k.endsWith('cents') ? formatEur(v.new) : String(v.new)}`).join(', ')}</p>
+					{/each}
+					{#if preview.lostPins.length}<p class="notice warn small">{preview.lostPins.length} passage(s) épinglé(s) ne seraient plus prévus : {preview.lostPins.map((p) => `${p.site} le ${p.date}`).join(', ')}.</p>{/if}
+					{#if preview.conflicts.length}
+						<fieldset class="small">
+							<legend>Conflits nouveaux ou aggravés : cochez chacun pour publier quand même (sinon ajustez le scénario)</legend>
+							{#each preview.conflicts as c (c.key)}
+								<label class="check"><input type="checkbox" value={c.key} bind:group={ack} /> {formatDateFr(c.date)} : {c.message}{c.baselineExcessMin > 0 ? ` (déjà ${c.baselineExcessMin} min avant)` : ''}</label>
+							{/each}
+						</fieldset>
+					{/if}
+					{#if preview.preexisting.length}<p class="small muted">{preview.preexisting.length} conflit(s) existaient déjà dans la tournée confirmée et ne s’aggravent pas.</p>{/if}
+					<div class="row">
+						<button class="btn primary" onclick={accept} disabled={ack.length < preview.conflicts.length}>Accepter ce scénario</button>
+						<button class="btn" onclick={() => (preview = null)}>Fermer</button>
+					</div>
+				</div>
+			{/if}
 		</div>
 	{/if}
 	{#if data.scenarios.some((s) => s.status !== 'draft')}
@@ -300,5 +399,14 @@
 	}
 	.narrow {
 		max-width: 14rem;
+	}
+	.review {
+		margin-top: 0.75rem;
+	}
+	.check {
+		display: flex;
+		gap: 0.4rem;
+		align-items: flex-start;
+		font-weight: 500;
 	}
 </style>

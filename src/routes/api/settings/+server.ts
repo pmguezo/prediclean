@@ -6,6 +6,6 @@ import type { RequestHandler } from './$types';
 export const GET: RequestHandler = ({ locals }) => json(getSettings(bid(locals)));
 
 export const PATCH: RequestHandler = async ({ request, locals }) => {
-	const patch = await body<SettingsPatch>(request);
-	return json(guard(() => updateSettings(bid(locals), patch)));
+	const { _effectiveFrom, _reason, ...patch } = await body<SettingsPatch & { _effectiveFrom?: string; _reason?: string | null }>(request);
+	return json(guard(() => updateSettings(bid(locals), patch, { effectiveFrom: _effectiveFrom, reason: _reason, actor: locals.user?.id ?? null })));
 };

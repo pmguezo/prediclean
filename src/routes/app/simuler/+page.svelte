@@ -358,6 +358,7 @@
 					<div class="panel">
 						{#key selected.id + JSON.stringify(sim.assumptions)}
 							<QuotePanel
+								existingQuote={data.devis}
 								option={selected}
 								{sim}
 								request={lastRequest ?? {}}

@@ -19,6 +19,8 @@
 		fixed_start: number;
 		billing_mode: 'per_visit' | 'hourly' | 'monthly';
 		price_cents: number | null;
+		price_free: boolean;
+		proration: 'full' | 'calendar_days' | 'scheduled_visits';
 		supplies_cents: number | null;
 		parking_cents: number | null;
 	}
@@ -95,12 +97,25 @@
 	<label><input type="radio" bind:group={draft.billing_mode} value="hourly" /> Prix à l’heure</label>
 	<label><input type="radio" bind:group={draft.billing_mode} value="monthly" /> Forfait mensuel</label>
 </fieldset>
+<label class="check"><input type="checkbox" bind:checked={draft.price_free} /> Passage gratuit (0 € voulu)</label>
+{#if draft.billing_mode === 'monthly'}
+	<div class="field">
+		<label for="{idp}-pro">Mois incomplets (début, fin, absences)</label>
+		<select id="{idp}-pro" bind:value={draft.proration}>
+			<option value="full">Forfait plein : montant entier chaque mois avec au moins un passage</option>
+			<option value="calendar_days">Prorata des jours du mois couverts par le contrat</option>
+			<option value="scheduled_visits">Prorata des passages prévus par rapport au mois complet</option>
+		</select>
+	</div>
+{/if}
 <div class="grid-2">
 	<MoneyInput
 		id="{idp}-price"
 		label={draft.billing_mode === 'per_visit' ? 'Prix HT par passage' : draft.billing_mode === 'hourly' ? 'Prix HT par heure sur place' : 'Forfait HT par mois'}
 		unit={draft.billing_mode === 'per_visit' ? '€ HT' : draft.billing_mode === 'hourly' ? '€ HT / h' : '€ HT / mois'}
 		bind:cents={draft.price_cents}
+		allowEmpty
+		hint="Vide = prix à définir (jamais compté 0 €)"
 	/>
 	<MoneyInput id="{idp}-sup" label="Fournitures par passage" unit="€ HT" bind:cents={draft.supplies_cents} allowEmpty hint="Vide = valeur par défaut de vos réglages" />
 	<MoneyInput id="{idp}-park" label="Parking ou péage par passage" unit="€" bind:cents={draft.parking_cents} />

@@ -539,7 +539,7 @@ export function listQuotes(b: number, filter: { status?: QuoteStatus | null } = 
 			priceCents: q.rev_price,
 			priceStatus: q.rev_status ?? 'missing',
 			floorCents: q.rev_floor,
-			billingMode: q.rev_mode ?? q.billing_mode,
+			billingMode: q.rev_mode ?? 'per_visit',
 			validUntil: q.valid_until,
 			sentAt: q.sent_at,
 			updatedAt: q.updated_at ?? q.created_at,
