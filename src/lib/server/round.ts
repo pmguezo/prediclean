@@ -328,7 +328,7 @@ export function buildDay(
 	return { input, visits, unlocated };
 }
 
-export function scheduleDay(businessId: number, date: ISODate, opts: { scenarioId?: number | null; travel?: TravelFn; settings?: Settings } = {}) {
+export function scheduleDay(businessId: number, date: ISODate, opts: { scenarioId?: number | null; travel?: TravelFn; settings?: Settings; workerId?: number | null } = {}) {
 	const ctx = buildDay(businessId, date, opts);
 	const sched = simulateDay(ctx.input, opts.travel ?? travelFn(businessId));
 	return { ...ctx, schedule: sched as DaySchedule };
