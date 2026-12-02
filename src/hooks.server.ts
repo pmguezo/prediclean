@@ -9,6 +9,19 @@ if (!building) startBackgroundJobs();
 
 const PUBLIC_API = new Set(['/api/health']);
 
+// Scope by role, enforced on the server for pages, APIs, files and exports. The owner sees
+// everything; other roles only reach the paths listed here.
+const SCOPE: Record<'planner' | 'employee' | 'subcontractor', { pages: string[]; apis: string[]; home: string }> = {
+	planner: {
+		home: '/app/tournee',
+		pages: ['/app/aujourdhui', '/app/cloture', '/app/tournee', '/app/planning', '/app/equipe/affectations'],
+		apis: ['/api/round', '/api/availability', '/api/day-close', '/api/visits', '/api/team/assign', '/api/team/offers', '/api/team/replacements', '/api/team/day', '/api/me']
+	},
+	employee: { home: '/app/moi', pages: ['/app/moi'], apis: ['/api/me'] },
+	subcontractor: { home: '/app/partenaire', pages: ['/app/partenaire'], apis: ['/api/me'] }
+};
+const under = (p: string, prefixes: string[]) => prefixes.some((x) => p === x || p.startsWith(x + '/'));
+
 export const handle: Handle = async ({ event, resolve }) => {
 	const { pathname } = event.url;
 	event.locals.user = null;
@@ -17,6 +30,8 @@ export const handle: Handle = async ({ event, resolve }) => {
 	event.locals.realBusinessId = null;
 	event.locals.demoBusinessId = null;
 	event.locals.isDemo = false;
+	event.locals.role = 'owner';
+	event.locals.workerId = null;
 
 	if (pathname.startsWith('/api/auth/')) {
 		const sub = pathname.slice('/api/auth'.length);
@@ -38,8 +53,11 @@ export const handle: Handle = async ({ event, resolve }) => {
 			event.locals.realBusinessId = real?.id ?? null;
 			event.locals.demoBusinessId = demo?.id ?? null;
 			const wantDemo = event.cookies.get('prediclean_ctx') === 'demo' && !!demo;
-			event.locals.businessId = wantDemo ? demo!.id : (real?.id ?? null);
+			const cur = wantDemo ? demo! : real;
+			event.locals.businessId = cur?.id ?? null;
 			event.locals.isDemo = wantDemo;
+			event.locals.role = cur?.role ?? 'owner';
+			event.locals.workerId = cur?.worker_id ?? null;
 		}
 	}
 
@@ -48,6 +66,15 @@ export const handle: Handle = async ({ event, resolve }) => {
 	if ((isPrivatePage || isPrivateApi) && (!event.locals.user || !event.locals.businessId)) {
 		if (isPrivateApi) error(401, 'Connexion requise');
 		redirect(303, `/connexion?suite=${encodeURIComponent(pathname + event.url.search)}`);
+	}
+
+	if (event.locals.user && event.locals.role !== 'owner' && (isPrivatePage || isPrivateApi)) {
+		const sc = SCOPE[event.locals.role];
+		const allowed = isPrivatePage ? under(pathname, sc.pages) : under(pathname, sc.apis);
+		if (!allowed) {
+			if (isPrivateApi) error(403, 'Accès non autorisé pour votre rôle');
+			redirect(303, sc.home);
+		}
 	}
 
 	const response = await resolve(event);

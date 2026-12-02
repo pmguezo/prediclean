@@ -110,3 +110,25 @@ describe('offers, assignments, access, replacements', () => {
 		expect(o<{ r: string | null }>(`SELECT revoked_at r FROM membership WHERE worker_id = ?`, w2)!.r).not.toBeNull();
 	});
 });
+
+describe('billing export and visit report', () => {
+	it('re-running the same month gives the same IDs and amounts, and never marks money received', async () => {
+		const { billingExport, carnetPdf } = await import('./billing.ts');
+		const { createContract: cc, createSite: cs } = await import('./records.ts');
+		const s = cs(b, { name: 'Bureaux mensuels', address: 'm', lat: 47.211, lng: -1.579 });
+		const c = cc(b, { site_id: s, recurrence: { kind: 'weekly', weekdays: [2, 4], intervalWeeks: 1 }, start_date: '2026-11-01', duration_min: 45, window_start: 480, window_end: 1080, billing_mode: 'monthly', price_cents: 52000 });
+		for (const d of ['2026-11-03', '2026-11-05']) run(`INSERT INTO visit (business_id, contract_id, date, status, actual_minutes) VALUES (?, ?, ?, 'completed', 45)`, b, c, d);
+		const e1 = billingExport(b, '2026-11', { today: '2026-12-02' });
+		const row = e1.rows.find((r) => r.contrat_id === c)!;
+		// forfait plein: the whole monthly amount is billed, whatever has been recorded so far
+		expect(row.montant_ht_centimes).toBe(52000);
+		expect(row.id_export).toBe(`PRED-${c}-202611`);
+		const e2 = billingExport(b, '2026-11', { today: '2026-12-05' });
+		expect(e2.rows.find((r) => r.contrat_id === c)).toEqual(row);
+		expect(e1.csv.split('\r\n')[0]).toMatch(/^﻿id_export;periode_debut/);
+		const { one: o } = await import('./db/index.ts');
+		expect(o<{ n: number }>(`SELECT count(*) n FROM payment`)!.n).toBe(0);
+		const pdf = await carnetPdf(b, s, '2026-11', { times: true, durations: true, workers: false, issues: true });
+		expect(pdf.pdf.subarray(0, 5).toString()).toBe('%PDF-');
+	});
+});

@@ -43,12 +43,25 @@
 				{ href: '/app/pilotage/tresorerie', label: 'Trésorerie' },
 				{ href: '/app/pilotage/portefeuille', label: 'Portefeuille' },
 				{ href: '/app/pilotage/scenarios', label: 'Scénarios' },
+				{ href: '/app/pilotage/facturation', label: 'Facturation et carnets' },
 				{ href: '/app/previsions', label: 'Détail des prévisions' },
 				{ href: '/app/pilotage/hypotheses', label: 'Mon profil économique' }
 			]
 		}
 	];
-	const primary = sections;
+	// other roles get only their own space; a solo owner gets the compact sections
+	const own = $derived(
+		data.role === 'employee'
+			? [{ href: '/app/moi', label: 'Mes passages', icon: 'today', match: ['/app/moi'], sub: [] as { href: string; label: string }[] }]
+			: data.role === 'subcontractor'
+				? [{ href: '/app/partenaire', label: 'Mes offres et missions', icon: 'today', match: ['/app/partenaire'], sub: [] as { href: string; label: string }[] }]
+				: data.role === 'planner'
+					? [sections[0], { ...sections[1], sub: [...sections[1].sub, { href: '/app/equipe/affectations', label: 'Affectations et offres' }] }]
+					: data.teamSize > 1
+						? [sections[0], { ...sections[1], sub: [...sections[1].sub, { href: '/app/equipe/affectations', label: 'Affectations et offres' }, { href: '/app/equipe', label: 'Équipe' }] }, sections[2], sections[3]]
+						: [sections[0], { ...sections[1], sub: [...sections[1].sub, { href: '/app/equipe', label: 'Équipe et partenaires' }] }, sections[2], sections[3]]
+	);
+	const primary = $derived(own);
 	const secondary = [
 		{ href: '/app', label: 'Vue d’ensemble' },
 		{ href: '/app/reglages', label: 'Réglages' }
@@ -103,16 +116,16 @@
 			{#if data.isDemo}
 				<button class="btn small" onclick={() => setContext('real')}>Revenir à mes données</button>
 			{:else}
-				<button class="btn small ghost" onclick={() => setContext('demo')}>Essayer l'exemple</button>
+				{#if data.role === 'owner'}<button class="btn small ghost" onclick={() => setContext('demo')}>Essayer l'exemple</button>{/if}
 			{/if}
 			<button class="btn small ghost" onclick={logout}>Se déconnecter</button>
 		</div>
 	</header>
 
 	<nav class="rail" aria-label="Navigation principale">
-		<a class="btn primary quick" href="/app/simuler">Simuler un devis</a>
+		{#if data.role === 'owner'}<a class="btn primary quick" href="/app/simuler">Simuler un devis</a>{/if}
 		<ul class="primary">
-			{#each sections as item (item.href)}
+			{#each own as item (item.href)}
 				<li>
 					<a href={item.href} aria-current={sectionActive(item) ? 'page' : undefined}>
 						{@render icon(item.icon)}<span>{item.label}</span>
@@ -125,18 +138,20 @@
 				</li>
 			{/each}
 		</ul>
-		<ul class="secondary">
-			{#each secondary as item (item.href)}
-				<li><a href={item.href} aria-current={active(item.href) ? 'page' : undefined}>{item.label}</a></li>
-			{/each}
-		</ul>
+		{#if data.role === 'owner'}
+			<ul class="secondary">
+				{#each secondary as item (item.href)}
+					<li><a href={item.href} aria-current={active(item.href) ? 'page' : undefined}>{item.label}</a></li>
+				{/each}
+			</ul>
+		{/if}
 	</nav>
 
 	<main id="contenu" tabindex="-1">
 		{@render children()}
 	</main>
 
-	<nav class="tabbar" aria-label="Accès rapide">
+	<nav class="tabbar" aria-label="Accès rapide" style="grid-template-columns: repeat({own.length + 1}, 1fr)">
 		{#each primary as item (item.href)}
 			<a href={item.href} aria-current={sectionActive(item) ? 'page' : undefined}>
 				{@render icon(item.icon)}<span>{item.label}</span>
@@ -149,13 +164,15 @@
 	{#if moreOpen}
 		<div id="plus-menu" class="more" role="dialog" aria-label="Plus de pages">
 			<ul>
-				<li><a href="/app/simuler" onclick={() => (moreOpen = false)}>Simuler un devis</a></li>
-				{#each sections.flatMap((x) => x.sub) as item (item.href)}
+				{#if data.role === 'owner'}<li><a href="/app/simuler" onclick={() => (moreOpen = false)}>Simuler un devis</a></li>{/if}
+				{#each own.flatMap((x) => x.sub) as item (item.href)}
 					<li><a href={item.href} onclick={() => (moreOpen = false)}>{item.label}</a></li>
 				{/each}
-				{#each secondary as item (item.href)}
-					<li><a href={item.href} onclick={() => (moreOpen = false)}>{item.label}</a></li>
-				{/each}
+				{#if data.role === 'owner'}
+					{#each secondary as item (item.href)}
+						<li><a href={item.href} onclick={() => (moreOpen = false)}>{item.label}</a></li>
+					{/each}
+				{/if}
 			</ul>
 		</div>
 	{/if}

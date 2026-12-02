@@ -51,6 +51,7 @@ export interface LedgerRecord {
 	revenueCents: number | null;
 	/** revenue the plan expected for this visit (kept for past visits never recorded) */
 	plannedRevenueCents: number | null;
+	billingMode: 'per_visit' | 'hourly' | 'monthly';
 	priceStatus: PriceStatus;
 	siteMin: number;
 	travelMin: number;
@@ -329,6 +330,7 @@ export function ledger(b: number, from: ISODate, to: ISODate, scenarioId: number
 				state,
 				revenueCents: revenue,
 				plannedRevenueCents: rev.cents,
+				billingMode: v.term.billing_mode,
 				priceStatus: rev.status,
 				siteMin: did ? siteMin : 0,
 				travelMin: did ? travelMin : 0,

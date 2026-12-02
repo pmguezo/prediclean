@@ -5,6 +5,8 @@ export interface Business {
 	id: number;
 	name: string;
 	is_demo: number;
+	role: 'owner' | 'planner' | 'employee' | 'subcontractor';
+	worker_id: number | null;
 }
 
 /** Create the real workspace of a user (idempotent). Used by provisioning only. */
@@ -32,7 +34,7 @@ export function seedTemplates(businessId: number) {
 
 export function userBusinesses(userId: string): Business[] {
 	return all<Business>(
-		`SELECT b.id, b.name, b.is_demo FROM membership m JOIN business b ON b.id = m.business_id WHERE m.user_id = ? ORDER BY b.is_demo, b.id`,
+		`SELECT b.id, b.name, b.is_demo, m.role, m.worker_id FROM membership m JOIN business b ON b.id = m.business_id WHERE m.user_id = ? AND m.revoked_at IS NULL ORDER BY b.is_demo, b.id`,
 		userId
 	);
 }

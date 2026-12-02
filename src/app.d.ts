@@ -8,6 +8,10 @@ declare global {
 			isDemo: boolean;
 			realBusinessId: number | null;
 			demoBusinessId: number | null;
+			/** role in the current workspace: owner, planner, employee, subcontractor */
+			role: 'owner' | 'planner' | 'employee' | 'subcontractor';
+			/** the person (worker row) this user is, in the current workspace */
+			workerId: number | null;
 		}
 		interface Error {
 			message: string;
