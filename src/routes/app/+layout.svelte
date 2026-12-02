@@ -33,7 +33,20 @@
 				{ href: '/app/import', label: 'Importer un tableau' }
 			]
 		},
-		{ href: '/app/previsions', label: 'Pilotage', icon: 'euro', match: ['/app/previsions', '/app/pilotage'], sub: [] }
+		{
+			href: '/app/pilotage',
+			label: 'Pilotage',
+			icon: 'euro',
+			match: ['/app/previsions', '/app/pilotage'],
+			sub: [
+				{ href: '/app/pilotage', label: 'Le mois' },
+				{ href: '/app/pilotage/tresorerie', label: 'Trésorerie' },
+				{ href: '/app/pilotage/portefeuille', label: 'Portefeuille' },
+				{ href: '/app/pilotage/scenarios', label: 'Scénarios' },
+				{ href: '/app/previsions', label: 'Détail des prévisions' },
+				{ href: '/app/pilotage/hypotheses', label: 'Mon profil économique' }
+			]
+		}
 	];
 	const primary = sections;
 	const secondary = [

@@ -9,6 +9,7 @@ import { createCustomer, createSite } from './records.ts';
 import { createContract } from './records.ts';
 import { validateTerm, type PriceStatus, type TermFields } from './terms.ts';
 import { verifyPayload } from './sign.ts';
+import { profileDataAt } from './econ.ts';
 import type { OptionFacts } from './simulate.ts';
 import { computePriceFloor, PricingError, type PricingAssumptions, type PriceFloorResult } from '#lib/domain/pricing.ts';
 import { addDays, isValidDate, todayParis } from '#lib/domain/dates.ts';
@@ -168,7 +169,8 @@ function validAssumptions(b: number, a: Partial<PricingAssumptions> | null | und
 		targetMarginBp: Math.round(num(a?.targetMarginBp, s.targetMarginBp, 0, 9999, 'Marge')),
 		overheadPerHourCents: Math.round(num(a?.overheadPerHourCents, s.overheadPerHourCents, 0, 100000, 'Frais généraux / h')),
 		overheadPerVisitCents: Math.round(num(a?.overheadPerVisitCents, s.overheadPerVisitCents, 0, 100000, 'Frais généraux / passage')),
-		paidWaiting: a?.paidWaiting ?? s.paidWaiting
+		paidWaiting: a?.paidWaiting ?? s.paidWaiting,
+		turnoverChargeBp: Math.round(num(a?.turnoverChargeBp, profileDataAt(b).turnoverChargeBp ?? 0, 0, 8999, 'Charges proportionnelles'))
 	};
 }
 

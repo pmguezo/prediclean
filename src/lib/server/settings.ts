@@ -48,6 +48,8 @@ export interface Settings {
 		quoteValidityDays: number;
 		paymentTerms: string | null;
 	};
+	openingBalanceCents: number | null;
+	openingBalanceDate: string | null;
 	updatedAt: string;
 }
 
@@ -92,6 +94,8 @@ interface Row {
 	insurance: string | null;
 	quote_validity_days: number;
 	payment_terms: string | null;
+	opening_balance_cents: number | null;
+	opening_balance_date: string | null;
 	updated_at: string;
 }
 
@@ -142,6 +146,8 @@ export function getSettings(businessId: number): Settings {
 			quoteValidityDays: r.quote_validity_days ?? 30,
 			paymentTerms: r.payment_terms ?? null
 		},
+		openingBalanceCents: r.opening_balance_cents ?? null,
+		openingBalanceDate: r.opening_balance_date ?? null,
 		updatedAt: r.updated_at
 	};
 }
@@ -169,6 +175,7 @@ export interface SettingsPatch {
 	paidWaiting?: boolean;
 	sender?: { name?: string | null; company?: string | null; phone?: string | null; email?: string | null };
 	identity?: Partial<Settings['identity']>;
+	openingBalance?: { cents: number | null; date: string | null };
 }
 
 import { ValidationError } from './errors.ts';
@@ -274,6 +281,10 @@ const COLS: Record<string, (p: SettingsPatch) => [string, unknown][]> = {
 	overheadPerHourCents: (p) => [['overhead_per_hour_cents', p.overheadPerHourCents]],
 	overheadPerVisitCents: (p) => [['overhead_per_visit_cents', p.overheadPerVisitCents]],
 	paidWaiting: (p) => [['paid_waiting', p.paidWaiting ? 1 : 0]],
+	openingBalance: (p) => [
+		['opening_balance_cents', p.openingBalance?.cents === null || p.openingBalance?.cents === undefined ? null : Math.round(Number(p.openingBalance.cents))],
+		['opening_balance_date', p.openingBalance?.date || null]
+	],
 	identity: (p) => {
 		const i = p.identity!;
 		const t = (v: unknown, n: number) => (v === undefined ? undefined : (String(v ?? '').trim().slice(0, n) || null));

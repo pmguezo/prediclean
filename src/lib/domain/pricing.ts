@@ -22,6 +22,8 @@ export interface PricingAssumptions {
 	overheadPerVisitCents?: Cents;
 	/** When true, waiting time caused by the visit is valued like working time. */
 	paidWaiting?: boolean;
+	/** Turnover-based charges on the same revenue base (basis points), e.g. micro social contributions. */
+	turnoverChargeBp?: number;
 }
 
 export interface VisitIncrement {
@@ -155,7 +157,10 @@ export function computePriceFloor(a: PricingAssumptions, v: VisitIncrement): Pri
 	}
 
 	const total = Math.max(0, lines.reduce((s, l) => s + l.cents, 0));
-	const floorCents = floorFromCost(total, a.targetMarginBp);
+	const r = Math.max(0, Math.round(a.turnoverChargeBp ?? 0));
+	if (r + a.targetMarginBp >= 10000)
+		throw new PricingError('Charges proportionnelles et marge atteignent 100 % du prix : aucun prix ne couvre le coût.', 'turnoverChargeBp');
+	const floorCents = r === 0 ? floorFromCost(total, a.targetMarginBp) : total <= 0 ? 0 : ceilDiv(Math.round(total) * 10000, 10000 - r - a.targetMarginBp);
 	const m = a.targetMarginBp / 10000;
 	return {
 		lines,

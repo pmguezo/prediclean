@@ -69,7 +69,7 @@ export function restoreInScenario(b: number, scenarioId: number, contractId: num
 	run(`DELETE FROM scenario_term WHERE scenario_id = ? AND contract_id = ?`, scenarioId, contractId);
 }
 
-const TERM_KEYS = ['recurrence', 'duration_min', 'window_start', 'window_end', 'fixed_start', 'preferred_start', 'billing_mode', 'price_cents', 'price_status', 'proration', 'supplies_cents', 'parking_cents', 'other_cents'] as const;
+const TERM_KEYS = ['recurrence', 'duration_min', 'window_start', 'window_end', 'fixed_start', 'preferred_start', 'billing_mode', 'price_cents', 'price_status', 'proration', 'supplies_cents', 'parking_cents', 'other_cents', 'worker_id'] as const;
 
 /**
  * Change a confirmed contract's terms from a date, inside the scenario. The contract keeps its
@@ -155,6 +155,8 @@ export function scenarioPreview(b: number, scenarioId: number, from?: ISODate, t
 	const base = plannedVisits(b, lo, hi, null);
 	const scen = plannedVisits(b, lo, hi, scenarioId);
 	const travel = travelFn(b);
+	const kinds = new Map(all<{ id: number; kind: string }>(`SELECT id, kind FROM worker WHERE business_id = ?`, b).map((w) => [w.id, w.kind]));
+	const owner = all<{ id: number }>(`SELECT id FROM worker WHERE business_id = ? AND kind = 'owner' ORDER BY id LIMIT 1`, b)[0]?.id ?? null;
 	const byDate = (v: PlannedVisit[]) => {
 		const m = new Map<string, PlannedVisit[]>();
 		for (const x of v) m.set(x.date, [...(m.get(x.date) ?? []), x]);
@@ -172,8 +174,26 @@ export function scenarioPreview(b: number, scenarioId: number, from?: ISODate, t
 		const bv = bd.get(d) ?? [];
 		const sv = sd.get(d) ?? [];
 		if (bv.length === 0 && sv.length === 0) continue;
-		const bs = simulateDay(buildDay(b, d, { settings: s, visits: bv }).input, travel);
-		const ss = simulateDay(buildDay(b, d, { settings: s, visits: sv, scenarioId }).input, travel);
+		// route each person separately; subcontracted visits are not on anyone's round
+		const route = (vs: PlannedVisit[], scen: number | null) => {
+			const groups = new Map<number | null, PlannedVisit[]>();
+			for (const v of vs) {
+				const w = v.workerId ?? owner;
+				if (w !== null && kinds.get(w) === 'subcontractor') continue;
+				groups.set(w, [...(groups.get(w) ?? []), v]);
+			}
+			const out = { conflicts: [] as Conflict[], items: [] as ReturnType<typeof simulateDay>['items'], travelMin: 0, feasible: true };
+			for (const [w, g] of groups) {
+				const sc = simulateDay(buildDay(b, d, { settings: s, visits: g, scenarioId: scen, workerId: w }).input, travel);
+				out.conflicts.push(...sc.conflicts.map((c) => ({ ...c, stopId: `${w ?? ''}:${c.stopId ?? ''}` })));
+				out.items.push(...sc.items);
+				out.travelMin += sc.travelMin;
+				out.feasible &&= sc.feasible;
+			}
+			return out;
+		};
+		const bs = route(bv, null);
+		const ss = route(sv, scenarioId);
 		const bmap = new Map(bs.conflicts.map((c) => [conflictKey(d, c), c]));
 		let worse = false;
 		let pre = false;

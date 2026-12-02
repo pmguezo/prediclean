@@ -4,6 +4,7 @@ import { buildDay } from './round.ts';
 import { ensureLegs, makeLoc, travelFn } from './geo/travel.ts';
 import { one } from './db/index.ts';
 import { signPayload } from './sign.ts';
+import { profileDataAt } from './econ.ts';
 import { planVersion } from './terms.ts';
 import { ValidationError } from './settings.ts';
 import { bindingConstraint, evaluateInsertions, type InsertionOption, type Leg, type Loc, type Stop } from '#lib/domain/schedule.ts';
@@ -117,6 +118,8 @@ export interface SimResult {
 	suppliesCents: number;
 	parkingCents: number;
 	otherCents: number;
+	/** the same job as a standalone trip from the day's start and back (no round to share) */
+	standalone: { minutes: number; meters: number; uncertain: boolean } | null;
 }
 
 function legView(l: { from: Loc; to: Loc; leg: Leg }): LegView {
@@ -161,7 +164,8 @@ export function assumptionsFrom(s: Settings, o?: Partial<PricingAssumptions> | n
 		targetMarginBp: o?.targetMarginBp ?? s.targetMarginBp,
 		overheadPerHourCents: o?.overheadPerHourCents ?? s.overheadPerHourCents,
 		overheadPerVisitCents: o?.overheadPerVisitCents ?? s.overheadPerVisitCents,
-		paidWaiting: o?.paidWaiting ?? s.paidWaiting
+		paidWaiting: o?.paidWaiting ?? s.paidWaiting,
+		turnoverChargeBp: o?.turnoverChargeBp ?? (profileDataAt(s.businessId).turnoverChargeBp ?? 0)
 	};
 }
 
@@ -329,7 +333,14 @@ export async function simulate(b: number, req: SimRequest): Promise<SimResult> {
 		target: { lat: target.lat, lng: target.lng, label: target.label ?? '', key: target.key },
 		suppliesCents: supplies,
 		parkingCents: parking,
-		otherCents: other
+		otherCents: other,
+		standalone: (() => {
+			const ctx = evals[0] ? buildDay(b, evals[0].date, { scenarioId: req.scenarioId ?? null, settings: s }) : null;
+			if (!ctx) return null;
+			const go = travel(ctx.input.startLoc, target);
+			const back = travel(target, ctx.input.endLoc);
+			return { minutes: go.minutes + back.minutes, meters: go.meters + back.meters, uncertain: go.uncertain || back.uncertain };
+		})()
 	};
 }
 
