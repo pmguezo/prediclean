@@ -374,6 +374,7 @@
 			supplies_cents: supplies,
 			parking_cents: parking ?? 0,
 			other_cents: other ?? 0,
+			worker_id: (multiDay && recurring?.workerId) || option.workerId || null,
 			token: multiDay && recurring?.token ? recurring.token : option.token
 		};
 	}
@@ -396,6 +397,7 @@
 			supplies_cents: x.kind === 'bins' ? 0 : supplies,
 			parking_cents: 0,
 			other_cents: 0,
+			worker_id: x.check?.workerId ?? option.workerId ?? null,
 			token: x.check?.token ?? null
 		}));
 	}

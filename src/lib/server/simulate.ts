@@ -1,6 +1,6 @@
 // "Simuler un devis": where can a new visit fit, what does it add, what is the floor.
 import { getSettings, pricingSnapshot, type Settings } from './settings.ts';
-import { buildDay } from './round.ts';
+import { buildDay, workerDays } from './round.ts';
 import { ensureLegs, makeLoc, travelFn } from './geo/travel.ts';
 import { one } from './db/index.ts';
 import { signPayload } from './sign.ts';
@@ -82,6 +82,9 @@ export interface OptionFacts {
 
 export interface OptionView {
 	id: string;
+	/** the person whose round this option uses (team workspaces) */
+	workerId: number | null;
+	workerName: string;
 	/** signed OptionFacts, handed back when the quote is saved */
 	token: string;
 	date: ISODate;
@@ -229,24 +232,24 @@ export async function simulate(b: number, req: SimRequest): Promise<SimResult> {
 	const travel = travelFn(b);
 	const evaluate = () =>
 		days.flatMap((d) => {
-			const ctx = buildDay(b, d, { scenarioId: req.scenarioId ?? null, settings: s });
-			if (!ctx.input.working) {
-				skippedDays.push({ date: d, reason: ctx.input.offReason ?? 'Jour non travaillé' });
+			const wds = workerDays(b, d, { scenarioId: req.scenarioId ?? null, settings: s });
+			const working = wds.filter((w) => w.ctx.input.working);
+			if (working.length === 0) {
+				skippedDays.push({ date: d, reason: wds[0]?.ctx.input.offReason ?? 'Jour non travaillé' });
 				return [];
 			}
-			const r = evaluateInsertions(ctx.input, cand, travel);
-			return [{ date: d, ...r }];
+			return working.map((w) => ({ date: d, workerId: w.workerId, workerName: w.name, ...evaluateInsertions(w.ctx.input, cand, travel) }));
 		});
 
 	// Phase 1: rank every gap with cached routes and labelled estimates (no network).
 	let evals = evaluate();
-	const flat1 = evals.flatMap((e) => e.options.map((o) => ({ ...o, date: e.date, floorCents: floorFor(o).floorCents })));
+	const flat1 = evals.flatMap((e) => e.options.map((o) => ({ ...o, date: e.date, workerId: e.workerId, floorCents: floorFor(o).floorCents })));
 	const feasible1 = flat1.filter((o) => o.feasible).sort((x, y) => rankValue(x, req.rankBy) - rankValue(y, req.rankBy));
 	const shortlist = (feasible1.length ? feasible1 : [...flat1].sort((x, y) => x.violationMin - y.violationMin)).slice(0, 5);
 
 	// Phase 2: fetch real road legs for the shortlisted insertions only (bounded).
 	const pairs = shortlist.flatMap((o) => {
-		const day = evals.find((e) => e.date === o.date)!;
+		const day = evals.find((e) => e.date === o.date && e.workerId === o.workerId)!;
 		return [...o.schedule.legs, ...day.baseline.legs].map((l) => ({ from: l.from, to: l.to }));
 	});
 	const fetchRes = await ensureLegs(b, pairs, req.routeBudget ?? 16, 7000);
@@ -255,7 +258,7 @@ export async function simulate(b: number, req: SimRequest): Promise<SimResult> {
 		evals = evaluate();
 	}
 
-	const flat = evals.flatMap((e) => e.options.map((o) => ({ ...o, date: e.date, baselineSched: e.baseline, floorCents: floorFor(o).floorCents })));
+	const flat = evals.flatMap((e) => e.options.map((o) => ({ ...o, date: e.date, workerId: e.workerId, workerName: e.workerName, baselineSched: e.baseline, floorCents: floorFor(o).floorCents })));
 	const feasible = flat.filter((o) => o.feasible).sort((x, y) => rankValue(x, req.rankBy) - rankValue(y, req.rankBy));
 	// keep the best option per day first, then the other gaps, to offer distinct days
 	const seenDays = new Set<string>();
@@ -281,7 +284,9 @@ export async function simulate(b: number, req: SimRequest): Promise<SimResult> {
 
 	return {
 		options: top.map((o) => ({
-			id: `${o.date}#${o.position}`,
+			id: `${o.date}#${o.workerId ?? ''}#${o.position}`,
+			workerId: o.workerId,
+			workerName: o.workerName,
 			token: signPayload({
 				b, targetKey: target.key, date: o.date, position: o.position, start: o.start, deltaTravelMin: o.deltaTravelMin, deltaMeters: o.deltaMeters,
 				deltaWaitMin: o.deltaWaitMin, deltaCommittedMin: o.deltaCommittedMin, onSiteMin: o.onSiteMin, uncertain: o.uncertain, planVersion: pv, issuedAt: new Date().toISOString()
@@ -361,6 +366,9 @@ export interface RecurringCheck {
 	maxFloorCents: number | null;
 	avgDeltaTravelMin: number | null;
 	avgDeltaMeters: number | null;
+	/** the person whose round takes the recurring work best (team workspaces) */
+	workerId: number | null;
+	workerName: string;
 	/** typical (mean) occurrence and the most expensive one */
 	typicalStart: number | null;
 	expensive: { date: ISODate; floorCents: number; deltaTravelMin: number } | null;
@@ -390,26 +398,38 @@ export async function checkRecurring(b: number, req: SimRequest & { recurrence: 
 		return evaluateInsertions(ctx.input, cand, travel).options.flatMap((o) => o.schedule.legs.map((l) => ({ from: l.from, to: l.to })));
 	});
 	await ensureLegs(b, pairs, req.routeBudget ?? 12, 7000);
-	const out: RecurringCheck['occurrences'] = [];
+	// evaluate each person who works individual rounds; keep the one with most feasible dates, then lowest floors
+	const perWorker = new Map<string, { workerId: number | null; name: string; out: RecurringCheck['occurrences'] }>();
 	for (const o of occ) {
-		const ctx = buildDay(b, o.date, { scenarioId: req.scenarioId ?? null, settings: s });
-		if (!ctx.input.working) {
-			out.push({ date: o.date, feasible: false, start: null, deltaTravelMin: null, deltaMeters: null, floorCents: null, uncertain: false, reason: ctx.input.offReason ?? 'Jour non travaillé' });
-			continue;
+		for (const w of workerDays(b, o.date, { scenarioId: req.scenarioId ?? null, settings: s })) {
+			const k = String(w.workerId);
+			const bucket = perWorker.get(k) ?? { workerId: w.workerId, name: w.name, out: [] };
+			perWorker.set(k, bucket);
+			const ctx = w.ctx;
+			if (!ctx.input.working) {
+				bucket.out.push({ date: o.date, feasible: false, start: null, deltaTravelMin: null, deltaMeters: null, floorCents: null, uncertain: false, reason: ctx.input.offReason ?? 'Jour non travaillé' });
+				continue;
+			}
+			const r = evaluateInsertions(ctx.input, cand, travel);
+			const best = r.options.filter((x) => x.feasible).sort((x, y) => x.deltaCommittedMin - y.deltaCommittedMin || x.deltaTravelMin - y.deltaTravelMin)[0];
+			if (!best) {
+				const c = bindingConstraint(r.options);
+				bucket.out.push({ date: o.date, feasible: false, start: null, deltaTravelMin: null, deltaMeters: null, floorCents: null, uncertain: false, reason: c?.message ?? 'Aucun créneau possible' });
+				continue;
+			}
+			const f = computePriceFloor(a, {
+				deltaTravelMin: best.deltaTravelMin, deltaMeters: best.deltaMeters, onSiteMin: cand.duration, deltaWaitMin: best.deltaWaitMin,
+				suppliesCents: supplies, parkingTollsCents: req.parkingCents ?? 0, otherCents: req.otherCents ?? 0
+			});
+			bucket.out.push({ date: o.date, feasible: true, start: best.start, deltaTravelMin: best.deltaTravelMin, deltaMeters: best.deltaMeters, floorCents: f.floorCents, uncertain: best.uncertain, reason: null });
 		}
-		const r = evaluateInsertions(ctx.input, cand, travel);
-		const best = r.options.filter((x) => x.feasible).sort((x, y) => x.deltaCommittedMin - y.deltaCommittedMin || x.deltaTravelMin - y.deltaTravelMin)[0];
-		if (!best) {
-			const c = bindingConstraint(r.options);
-			out.push({ date: o.date, feasible: false, start: null, deltaTravelMin: null, deltaMeters: null, floorCents: null, uncertain: false, reason: c?.message ?? 'Aucun créneau possible' });
-			continue;
-		}
-		const f = computePriceFloor(a, {
-			deltaTravelMin: best.deltaTravelMin, deltaMeters: best.deltaMeters, onSiteMin: cand.duration, deltaWaitMin: best.deltaWaitMin,
-			suppliesCents: supplies, parkingTollsCents: req.parkingCents ?? 0, otherCents: req.otherCents ?? 0
-		});
-		out.push({ date: o.date, feasible: true, start: best.start, deltaTravelMin: best.deltaTravelMin, deltaMeters: best.deltaMeters, floorCents: f.floorCents, uncertain: best.uncertain, reason: null });
 	}
+	const score = (x: { out: RecurringCheck['occurrences'] }) => {
+		const okx = x.out.filter((y) => y.feasible);
+		return [okx.length, -(okx.reduce((t, y) => t + (y.floorCents ?? 0), 0) / Math.max(1, okx.length))];
+	};
+	const chosen = [...perWorker.values()].sort((x, y) => score(y)[0] - score(x)[0] || score(y)[1] - score(x)[1])[0] ?? { workerId: null, name: '', out: [] };
+	const out = chosen.out;
 	const ok = out.filter((x) => x.feasible);
 	const avg = (f: (x: (typeof ok)[number]) => number) => (ok.length ? ok.reduce((s2, x) => s2 + f(x), 0) / ok.length : null);
 	const expensive = ok.length ? ok.reduce((m, x) => (x.floorCents! > m.floorCents! ? x : m)) : null;
@@ -423,6 +443,8 @@ export async function checkRecurring(b: number, req: SimRequest & { recurrence: 
 			} satisfies OptionFacts)
 		: null;
 	return {
+		workerId: chosen.workerId,
+		workerName: chosen.name,
 		typicalStart,
 		expensive: expensive ? { date: expensive.date, floorCents: expensive.floorCents!, deltaTravelMin: expensive.deltaTravelMin! } : null,
 		token,

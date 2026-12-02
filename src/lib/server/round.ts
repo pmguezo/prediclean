@@ -342,3 +342,26 @@ export function scheduleDay(businessId: number, date: ISODate, opts: { scenarioI
 	const sched = simulateDay(ctx.input, opts.travel ?? travelFn(businessId));
 	return { ...ctx, schedule: sched as DaySchedule };
 }
+
+
+/**
+ * One day context per person who works individual rounds (subcontractors and crew routes are
+ * not candidates for inserting a new visit). Solo businesses get exactly one context, as before.
+ */
+export function workerDays(b: number, date: ISODate, opts: { scenarioId?: number | null; settings?: Settings; travel?: TravelFn } = {}) {
+	const workers = all<{ id: number; name: string; kind: string; is_owner: number }>(
+		`SELECT id, name, kind, is_owner FROM worker WHERE business_id = ? AND active = 1 AND kind != 'subcontractor' ORDER BY is_owner DESC, id`,
+		b
+	);
+	if (workers.length <= 1) {
+		const ctx = buildDay(b, date, { scenarioId: opts.scenarioId ?? null, settings: opts.settings, travel: opts.travel });
+		return [{ workerId: workers[0]?.id ?? null, name: workers[0]?.name ?? 'Vous', ctx }];
+	}
+	const owner = workers.find((w) => w.is_owner)?.id ?? null;
+	const visits = plannedVisits(b, date, date, opts.scenarioId ?? null).filter((v) => v.date === date && !v.crewId);
+	return workers.map((w) => ({
+		workerId: w.id,
+		name: w.name,
+		ctx: buildDay(b, date, { scenarioId: opts.scenarioId ?? null, settings: opts.settings, travel: opts.travel, workerId: w.id, visits: visits.filter((v) => (v.workerId ?? owner) === w.id) })
+	}));
+}

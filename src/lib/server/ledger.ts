@@ -15,7 +15,8 @@ import { simulateDay, type TravelFn } from '#lib/domain/schedule.ts';
 import { splitByWeights } from './dayclose.ts';
 import { econProfileAt, profileDataAt } from './econ.ts';
 import { jobEconomics, type EconProfile } from '#lib/domain/economics.ts';
-import { makeLoc } from './geo/travel.ts';
+import { makeLoc, travelEpoch } from './geo/travel.ts';
+import { planVersion } from './terms.ts';
 import { availabilityFor } from './round.ts';
 import { minutesToHHMM, todayParis, type ISODate } from '#lib/domain/dates.ts';
 import type { PriceStatus } from './terms.ts';
@@ -209,8 +210,37 @@ export function routeDays(b: number, visits: PlannedVisit[], scenarioId: number 
  * Ledger for [from, to]. Closed visits use their recorded actuals and frozen rates; planned visits use
  * the dated terms and assumptions. A past visit never recorded stays "past_unrecorded" (not earned).
  */
+// Ledger results are memoised on everything they depend on: the plan version (baseline data,
+// assumptions, availability), the scenario's own changes, the travel epoch and "today".
+const ledgerMemo = new Map<string, ReturnType<typeof computeLedger>>();
+function scenarioSignature(scenarioId: number | null): string {
+	if (!scenarioId) return '-';
+	const r = all<{ s: string }>(
+		`SELECT (SELECT count(*) || ':' || ifnull(max(rowid), 0) FROM scenario_term WHERE scenario_id = ?) || '/' ||
+		        (SELECT count(*) || ':' || ifnull(max(id), 0) FROM contract WHERE scenario_id = ?) || '/' ||
+		        (SELECT count(*) || ':' || ifnull(max(id), 0) FROM scenario_change WHERE scenario_id = ?) || '/' ||
+		        (SELECT count(*) FROM scenario_removal WHERE scenario_id = ?) || '/' ||
+		        (SELECT ifnull(group_concat(contract_id || '@' || ifnull(from_date, '')), '') FROM scenario_removal WHERE scenario_id = ?) || '/' ||
+		        (SELECT ifnull(group_concat(effective_from || length(data)), '') FROM scenario_term WHERE scenario_id = ?) s`,
+		scenarioId, scenarioId, scenarioId, scenarioId, scenarioId, scenarioId
+	);
+	return r[0]?.s ?? '?';
+}
+
 export function ledger(b: number, from: ISODate, to: ISODate, scenarioId: number | null = null, opts: { today?: ISODate; travel?: TravelFn } = {}) {
 	const today = opts.today ?? todayParis();
+	if (opts.travel) return computeLedger(b, from, to, scenarioId, today, opts.travel);
+	const key = `${b}|${from}|${to}|${scenarioId ?? ''}|${today}|${planVersion(b)}|${travelEpoch}|${scenarioSignature(scenarioId)}`;
+	const hit = ledgerMemo.get(key);
+	if (hit) return hit;
+	const r = computeLedger(b, from, to, scenarioId, today, undefined);
+	if (ledgerMemo.size > 40) ledgerMemo.delete(ledgerMemo.keys().next().value!);
+	ledgerMemo.set(key, r);
+	return r;
+}
+
+function computeLedger(b: number, from: ISODate, to: ISODate, scenarioId: number | null, today: ISODate, travel: TravelFn | undefined) {
+	const opts = { travel };
 	const { all: allVisits, inPeriod } = visitsForRevenue(b, from, to, scenarioId);
 	const { perVisit, lines } = recogniseRevenue(b, allVisits, from, to, scenarioId);
 	const workers = workersOf(b);

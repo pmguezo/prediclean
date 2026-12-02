@@ -335,6 +335,7 @@
 						>
 							<span class="rank">{i === 0 ? 'Meilleur créneau' : `Option ${i + 1}`}</span>
 							<strong class="cap">{formatDateFr(o.date, { weekday: 'long', day: 'numeric', month: 'short' })}</strong>
+							{#if data.teamSize > 1}<span class="small">tournée de {o.workerName}</span>{/if}
 							<span class="num">{minutesToHHMM(o.start)} – {minutesToHHMM(o.end)}</span>
 							<span class="small">entre {o.prevLabel} et {o.nextLabel}</span>
 							<span class="num">{formatSignedMinutes(o.deltaTravelMin)} de route, {o.deltaMeters >= 0 ? '+' : '−'}{formatKm(Math.abs(o.deltaMeters))}</span>

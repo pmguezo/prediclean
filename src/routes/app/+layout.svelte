@@ -76,7 +76,7 @@
 		return href === '/app' ? p === '/app' : p === href || p.startsWith(href + '/');
 	}
 
-	async function setContext(mode: 'real' | 'demo') {
+	async function setContext(mode: 'real' | 'demo' | 'team') {
 		await fetch('/api/context', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mode }) });
 		moreOpen = false;
 		await goto('/app', { refreshAll: true });
@@ -116,7 +116,10 @@
 			{#if data.isDemo}
 				<button class="btn small" onclick={() => setContext('real')}>Revenir à mes données</button>
 			{:else}
-				{#if data.role === 'owner'}<button class="btn small ghost" onclick={() => setContext('demo')}>Essayer l'exemple</button>{/if}
+				{#if data.role === 'owner'}
+					<button class="btn small ghost" onclick={() => setContext('demo')}>Essayer l'exemple</button>
+					<button class="btn small ghost" onclick={() => setContext('team')}>Exemple 20 personnes</button>
+				{/if}
 			{/if}
 			<button class="btn small ghost" onclick={logout}>Se déconnecter</button>
 		</div>

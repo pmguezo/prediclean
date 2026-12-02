@@ -309,7 +309,8 @@ export function replacementProposals(b: number, absentWorkerId: number, from: IS
 	const avail = availabilityFor(b, s);
 	const travel = travelFn(b);
 	const all0 = plannedVisits(b, from, to);
-	const affected = all0.filter((v) => (v.workerId ?? null) === absentWorkerId && !v.crewId && (!v.visit || v.visit.status === 'planned'));
+	const ownerId = [...ws.values()].find((w) => w.kind === 'owner')?.id ?? null;
+	const affected = all0.filter((v) => (v.workerId ?? ownerId) === absentWorkerId && !v.crewId && (!v.visit || v.visit.status === 'planned'));
 	const colleagues = [...ws.values()].filter((w) => w.id !== absentWorkerId && w.kind !== 'subcontractor');
 	const partners = [...ws.values()].filter((w) => w.kind === 'subcontractor');
 	const t0 = performance.now();
