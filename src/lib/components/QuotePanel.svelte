@@ -277,6 +277,7 @@
 
 	async function saveDraft() {
 		const q = await ensureQuote();
+		if (quote?.status === 'accepted') return;
 		saveState = 'saving';
 		try {
 			quote = await call(`/api/quotes/${q.id}`, 'PUT', {
@@ -297,9 +298,10 @@
 
 	// autosave once the quote exists (debounced): the draft is always reopenable
 	let timer: ReturnType<typeof setTimeout> | null = null;
+	const quoteId = $derived(quote?.id ?? null);
 	$effect(() => {
 		void [price, free, mode, frequency, intervalWeeks, untilDate, proration, supplies, parking, other, hourly, perKmText, marginPct, ohHour, ohVisit, paidWaiting, customerName];
-		if (!untrack(() => quote) || untrack(() => quote?.status) === 'accepted') return;
+		if (!quoteId || untrack(() => quote?.status) === 'accepted') return;
 		if (timer) clearTimeout(timer);
 		timer = setTimeout(() => saveDraft().catch(() => {}), 900);
 	});
@@ -307,6 +309,10 @@
 	async function apply(kind: 'draft' | 'sent' | 'scenario' | 'confirm') {
 		if (!result.ok || busy) return;
 		errorMsg = '';
+		if (quote?.status === 'accepted') {
+			message = 'Ce devis est déjà signé et dans votre tournée : aucun doublon n’a été créé.';
+			return;
+		}
 		message = '';
 		if ((kind === 'confirm' || kind === 'sent') && price === null && !free) {
 			errorMsg = 'Indiquez le prix convenu (ou cochez « passage gratuit ») avant de continuer. Un brouillon peut rester sans prix.';
