@@ -350,13 +350,19 @@ export interface RecurringCheck {
 	maxFloorCents: number | null;
 	avgDeltaTravelMin: number | null;
 	avgDeltaMeters: number | null;
+	/** typical (mean) occurrence and the most expensive one */
+	typicalStart: number | null;
+	expensive: { date: ISODate; floorCents: number; deltaTravelMin: number } | null;
+	/** signed facts of the typical occurrence, handed back when the quote line is saved */
+	token: string | null;
+	horizonWeeks: number;
 }
 
 /** Test a recurring pattern over a horizon: best feasible insertion on each occurrence date. */
 export async function checkRecurring(b: number, req: SimRequest & { recurrence: Recurrence; startDate: ISODate; horizonWeeks: number }): Promise<RecurringCheck> {
 	const s = getSettings(b);
 	const target = resolveTarget(b, req);
-	const weeks = Math.max(1, Math.min(26, Math.round(Number(req.horizonWeeks) || 8)));
+	const weeks = Math.max(1, Math.min(52, Math.round(Number(req.horizonWeeks) || 8)));
 	const end = addDays(req.startDate, weeks * 7 - 1);
 	const occ = generateOccurrences(req.recurrence, { startDate: req.startDate }, req.startDate, end);
 	const cand: Stop = {
@@ -395,7 +401,21 @@ export async function checkRecurring(b: number, req: SimRequest & { recurrence: 
 	}
 	const ok = out.filter((x) => x.feasible);
 	const avg = (f: (x: (typeof ok)[number]) => number) => (ok.length ? ok.reduce((s2, x) => s2 + f(x), 0) / ok.length : null);
+	const expensive = ok.length ? ok.reduce((m, x) => (x.floorCents! > m.floorCents! ? x : m)) : null;
+	const starts = ok.map((x) => x.start!).sort((a2, b2) => a2 - b2);
+	const typicalStart = starts.length ? starts[Math.floor(starts.length / 2)] : null;
+	const token = ok.length
+		? signPayload({
+				b, targetKey: target.key, date: req.startDate, position: -1, start: typicalStart!, deltaTravelMin: Math.round(avg((x) => x.deltaTravelMin!)! * 10) / 10,
+				deltaMeters: Math.round(avg((x) => x.deltaMeters!)!), deltaWaitMin: 0, deltaCommittedMin: 0, onSiteMin: cand.duration, uncertain: ok.some((x) => x.uncertain),
+				planVersion: planVersion(b), issuedAt: new Date().toISOString()
+			} satisfies OptionFacts)
+		: null;
 	return {
+		typicalStart,
+		expensive: expensive ? { date: expensive.date, floorCents: expensive.floorCents!, deltaTravelMin: expensive.deltaTravelMin! } : null,
+		token,
+		horizonWeeks: weeks,
 		occurrences: out,
 		feasibleCount: ok.length,
 		exceptions: out.filter((x) => !x.feasible).map((x) => ({ date: x.date, reason: x.reason ?? '' })),

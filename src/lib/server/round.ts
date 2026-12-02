@@ -32,6 +32,7 @@ export interface ContractRow {
 	parking_cents: number;
 	other_cents: number;
 	quote_id: number | null;
+	quote_line?: string;
 	promoted_from: number | null;
 	archived_at: string | null;
 	// joined
