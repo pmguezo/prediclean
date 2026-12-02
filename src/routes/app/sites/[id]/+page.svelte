@@ -25,6 +25,36 @@
 	});
 
 	const MODE: Record<string, string> = { per_visit: 'par passage', hourly: 'de l’heure', monthly: 'par mois' };
+	const PRORA: Record<string, string> = { full: 'forfait plein', calendar_days: 'prorata calendaire', scheduled_visits: 'prorata des passages' };
+	let editing = $state<null | { id: number; price: number | null; free: boolean; mode: string; proration: string; duration: number; from: string; reason: string }>(null);
+	function startEdit(c: (typeof data.contracts)[number]) {
+		const t = c.current!;
+		editing = { id: c.id, price: t.price_cents, free: t.price_status === 'free', mode: t.billing_mode, proration: t.proration, duration: t.duration_min, from: data.today > c.start_date ? data.today : c.start_date, reason: '' };
+	}
+	async function saveEdit(e: SubmitEvent) {
+		e.preventDefault();
+		if (!editing) return;
+		const x = editing;
+		const ok = await api(`/api/contracts/${x.id}`, 'PATCH', {
+			price_cents: x.free ? 0 : x.price,
+			price_status: x.free ? 'free' : x.price === null ? 'missing' : 'set',
+			billing_mode: x.mode,
+			proration: x.proration,
+			duration_min: Number(x.duration),
+			effective_from: x.from,
+			reason: x.reason || null
+		});
+		if (ok) {
+			editing = null;
+			msg = 'Conditions enregistrées. Les périodes antérieures et les passages déjà relevés ne changent pas.';
+			await invalidateAll();
+		}
+	}
+	function priceText(t: { price_cents: number | null; price_status: string; billing_mode: string }) {
+		if (t.price_status === 'free') return 'gratuit';
+		if (t.price_status === 'missing' || t.price_cents === null) return 'prix à définir';
+		return `${formatEur(t.price_cents)} ${MODE[t.billing_mode]}`;
+	}
 
 	async function api(url: string, method: string, body?: unknown) {
 		err = '';
@@ -76,7 +106,7 @@
 		await api(`/api/sites/${data.site.id}`, 'DELETE');
 		await goto('/app/clients');
 	}
-	function startRecord(t: { contractId: number; date: string; duration: number; revenue: number }) {
+	function startRecord(t: { contractId: number; date: string; duration: number; revenue: number | null }) {
 		recording = { contractId: t.contractId, date: t.date, minutes: t.duration, km: null, supplies: null, other: 0, revenue: t.revenue, note: '' };
 	}
 	async function saveRecord(e: SubmitEvent) {
@@ -158,15 +188,55 @@
 							{c.duration_min} min,
 							{#if c.fixed_start !== null}à {minutesToHHMM(c.fixed_start as number)} (fixe){:else}entre {minutesToHHMM(c.window_start as number)} et {minutesToHHMM(c.window_end as number)}{/if}
 						</td>
-						<td class="r num">{formatEur(c.price_cents)} {MODE[c.billing_mode]}</td>
+						<td class="r num">
+							{#if c.current}{#if c.current.price_status === 'missing'}<span class="tag warn">prix à définir</span>{:else}{priceText(c.current)}{/if}
+								{#if c.current.billing_mode === 'monthly'}<br /><span class="small muted">{PRORA[c.current.proration]}</span>{/if}{/if}
+						</td>
 						<td class="small">du {c.start_date}{c.end_date ? ` au ${c.end_date}` : ''}</td>
 						<td>
 							{#if c.scenario_id}<span class="tag marker">Scénario : {c.scenario_name}</span>
 							{:else if c.status === 'ended'}<span class="tag">Arrêté</span>
 							{:else}<span class="tag eau">Confirmé</span>{/if}
 						</td>
-						<td>{#if !c.scenario_id && c.status === 'confirmed'}<button class="btn small ghost" onclick={() => endContract(c.id)}>Arrêter</button>{/if}</td>
+						<td>
+							{#if !c.scenario_id && c.status === 'confirmed'}
+								<button class="btn small ghost" onclick={() => startEdit(c)}>Modifier les conditions</button>
+								<button class="btn small ghost" onclick={() => endContract(c.id)}>Arrêter</button>
+							{/if}
+						</td>
 					</tr>
+					{#if c.terms.length > 1}
+						<tr><td colspan="6" class="small">
+							<details><summary>Historique des conditions ({c.terms.length} versions)</summary>
+								<ul class="small">
+									{#each c.terms as t (t.effective_from)}
+										<li>À partir du {formatDateFr(t.effective_from)} : {t.recurrenceText}, {t.duration_min} min, {priceText(t)}{t.reason ? `, motif : ${t.reason}` : ''}{t.provenance ? ` (${t.provenance})` : ''}</li>
+									{/each}
+								</ul>
+							</details>
+						</td></tr>
+					{/if}
+					{#if editing?.id === c.id}
+						<tr><td colspan="6">
+							<form class="add" onsubmit={saveEdit}>
+								<p class="small">Les nouvelles conditions s’appliquent à partir de la date choisie. Les mois passés, les passages déjà relevés et les devis émis ne changent pas.</p>
+								<div class="grid-2">
+									<div class="field"><label for="e-from">À partir du</label><input id="e-from" type="date" bind:value={editing.from} required /></div>
+									<div class="field"><label for="e-dur">Durée sur place</label><div class="unit-input"><input id="e-dur" type="number" min="5" max="720" bind:value={editing.duration} /><span class="unit">min</span></div></div>
+									<div class="field"><label for="e-mode">Facturation</label>
+										<select id="e-mode" bind:value={editing.mode}><option value="per_visit">par passage</option><option value="hourly">à l’heure</option><option value="monthly">forfait mensuel</option></select></div>
+									<MoneyInput id="e-price" label="Prix HT" bind:cents={editing.price} allowEmpty hint="Vide = à définir" />
+									{#if editing.mode === 'monthly'}
+										<div class="field"><label for="e-pro">Mois incomplets</label>
+											<select id="e-pro" bind:value={editing.proration}><option value="full">forfait plein</option><option value="calendar_days">prorata calendaire</option><option value="scheduled_visits">prorata des passages prévus</option></select></div>
+									{/if}
+									<div class="field"><label for="e-reason">Motif {editing.from < data.today ? '(obligatoire : date passée)' : '(facultatif)'}</label><input id="e-reason" type="text" bind:value={editing.reason} required={editing.from < data.today} /></div>
+								</div>
+								<label class="check"><input type="checkbox" bind:checked={editing.free} /> Passage gratuit (0 € voulu)</label>
+								<div class="row"><button class="btn primary" type="submit">Enregistrer</button><button class="btn" type="button" onclick={() => (editing = null)}>Annuler</button></div>
+							</form>
+						</td></tr>
+					{/if}
 				{/each}
 			</tbody>
 		</table>

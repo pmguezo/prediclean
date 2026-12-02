@@ -2,6 +2,8 @@
 import { all, one, run, tx } from './db/index.ts';
 import { ValidationError } from './settings.ts';
 import { validateRecurrence, type Recurrence } from '#lib/domain/recurrence.ts';
+import { audit, changeTerms, insertTerm, mirrorContract, validateTerm, type PriceStatus } from './terms.ts';
+import type { ProrationRule } from '#lib/domain/billing.ts';
 import { isValidDate, todayParis } from '#lib/domain/dates.ts';
 
 const str = (v: unknown, max = 300) => (v === null || v === undefined ? null : String(v).trim().slice(0, max) || null);
@@ -115,77 +117,91 @@ export interface ContractInput {
 	fixed_start?: number | null;
 	preferred_start?: number | null;
 	billing_mode?: 'per_visit' | 'hourly' | 'monthly';
-	price_cents?: number;
+	/** null/undefined = price to be defined; 0 only with price_status 'free' */
+	price_cents?: number | null;
+	price_status?: PriceStatus | null;
+	proration?: ProrationRule;
 	supplies_cents?: number | null;
 	parking_cents?: number;
 	other_cents?: number;
 	status?: 'confirmed' | 'proposed';
 	scenario_id?: number | null;
 	quote_id?: number | null;
+	quote_line?: string | null;
+	quote_revision_id?: number | null;
+	worker_id?: number | null;
+	term_source?: string;
+	term_provenance?: string | null;
 }
 
-function validateContract(c: ContractInput): ContractInput {
-	const rec = validateRecurrence(c.recurrence);
+function validateDates(c: { recurrence: Recurrence; start_date: string; end_date?: string | null }) {
+	if (c.recurrence.kind === 'once') return { start: c.recurrence.date, end: c.recurrence.date };
 	if (!isValidDate(c.start_date)) throw new ValidationError('Date de début invalide.', 'start_date');
 	if (c.end_date && (!isValidDate(c.end_date) || c.end_date < c.start_date)) throw new ValidationError('Date de fin invalide.', 'end_date');
-	const d = Math.round(Number(c.duration_min));
-	if (!(d >= 5 && d <= 720)) throw new ValidationError('La durée doit être comprise entre 5 min et 12 h.', 'duration_min');
-	const ws = Math.round(Number(c.window_start ?? 360));
-	const we = Math.round(Number(c.window_end ?? 1260));
-	if (!(ws >= 0 && we <= 1440 && we > ws)) throw new ValidationError("Créneau d'accès invalide.", 'window');
-	if (we - ws < d) throw new ValidationError("Le créneau d'accès est plus court que la durée du passage.", 'window');
-	const fixed = c.fixed_start === null || c.fixed_start === undefined || (c.fixed_start as unknown) === '' ? null : Math.round(Number(c.fixed_start));
-	if (fixed !== null && (fixed < ws || fixed + d > we)) throw new ValidationError("L'heure fixe doit tenir dans le créneau d'accès.", 'fixed_start');
-	const mode = c.billing_mode ?? 'per_visit';
-	if (!['per_visit', 'hourly', 'monthly'].includes(mode)) throw new ValidationError('Mode de facturation inconnu.', 'billing_mode');
-	const price = Math.round(Number(c.price_cents ?? 0));
-	if (!(price >= 0)) throw new ValidationError('Prix invalide.', 'price_cents');
-	if (rec.kind === 'once') {
-		return { ...c, recurrence: rec, start_date: rec.date, end_date: rec.date, duration_min: d, window_start: ws, window_end: we, fixed_start: fixed, billing_mode: mode, price_cents: price };
-	}
-	return { ...c, recurrence: rec, duration_min: d, window_start: ws, window_end: we, fixed_start: fixed, billing_mode: mode, price_cents: price };
+	return { start: c.start_date, end: c.end_date || null };
 }
 
 export function createContract(b: number, input: ContractInput): number {
-	const c = validateContract(input);
-	if (!one(`SELECT 1 FROM site WHERE id = ? AND business_id = ?`, c.site_id, b)) throw new ValidationError('Site introuvable.', 'site_id');
-	if (c.scenario_id && !one(`SELECT 1 FROM scenario WHERE id = ? AND business_id = ?`, c.scenario_id, b)) throw new ValidationError('Scénario introuvable.');
-	return run(
-		`INSERT INTO contract (business_id, site_id, worker_id, scenario_id, status, label, recurrence, start_date, end_date, duration_min, window_start, window_end, fixed_start, preferred_start, billing_mode, price_cents, supplies_cents, parking_cents, other_cents, quote_id)
-		 VALUES (?, ?, (SELECT id FROM worker WHERE business_id = ? AND is_owner = 1 ORDER BY id LIMIT 1), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		b, c.site_id, b, c.scenario_id ?? null, c.scenario_id ? 'proposed' : (c.status ?? 'confirmed'), str(c.label, 120), JSON.stringify(c.recurrence),
-		c.start_date, c.end_date ?? null, c.duration_min, c.window_start, c.window_end, c.fixed_start ?? null, c.preferred_start ?? null,
-		c.billing_mode, c.price_cents, c.supplies_cents ?? null, Math.round(Number(c.parking_cents ?? 0)), Math.round(Number(c.other_cents ?? 0)), c.quote_id ?? null
-	).lastInsertRowid as number;
+	const rec = validateRecurrence(input.recurrence);
+	const dates = validateDates({ ...input, recurrence: rec });
+	const t = validateTerm({ ...input, recurrence: rec, anchor_date: dates.start, price_cents: input.price_cents as number | null }, { startDate: dates.start });
+	if (!one(`SELECT 1 FROM site WHERE id = ? AND business_id = ?`, input.site_id, b)) throw new ValidationError('Site introuvable.', 'site_id');
+	if (input.scenario_id && !one(`SELECT 1 FROM scenario WHERE id = ? AND business_id = ?`, input.scenario_id, b)) throw new ValidationError('Scénario introuvable.');
+	if (input.worker_id && !one(`SELECT 1 FROM worker WHERE id = ? AND business_id = ?`, input.worker_id, b)) throw new ValidationError('Intervenant introuvable.');
+	return tx(() => {
+		const id = run(
+			`INSERT INTO contract (business_id, site_id, worker_id, scenario_id, status, label, recurrence, start_date, end_date, duration_min, window_start, window_end, fixed_start, preferred_start, billing_mode, price_cents, supplies_cents, parking_cents, other_cents, quote_id, quote_line)
+			 VALUES (?, ?, COALESCE(?, (SELECT id FROM worker WHERE business_id = ? AND is_owner = 1 ORDER BY id LIMIT 1)), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			b, input.site_id, input.worker_id ?? null, b, input.scenario_id ?? null, input.scenario_id ? 'proposed' : (input.status ?? 'confirmed'), str(input.label, 120),
+			JSON.stringify(t.recurrence), dates.start, dates.end, t.duration_min, t.window_start, t.window_end, t.fixed_start, t.preferred_start,
+			t.billing_mode, t.price_cents ?? 0, t.supplies_cents, t.parking_cents, t.other_cents, input.quote_id ?? null, input.quote_line ?? 'main'
+		).lastInsertRowid as number;
+		insertTerm(b, id, dates.start, t, { source: input.term_source ?? 'creation', provenance: input.term_provenance ?? null, quoteRevisionId: input.quote_revision_id ?? null });
+		return id;
+	});
 }
 
-export function updateContract(b: number, id: number, input: Partial<ContractInput>) {
-	const cur = one<Record<string, unknown>>(`SELECT * FROM contract WHERE id = ? AND business_id = ?`, id, b);
-	if (!cur) throw new ValidationError('Contrat introuvable.');
-	const merged = {
-		site_id: cur.site_id as number,
-		label: cur.label as string | null,
-		recurrence: JSON.parse(cur.recurrence as string),
-		start_date: cur.start_date as string,
-		end_date: cur.end_date as string | null,
-		duration_min: cur.duration_min as number,
-		window_start: cur.window_start as number,
-		window_end: cur.window_end as number,
-		fixed_start: cur.fixed_start as number | null,
-		preferred_start: cur.preferred_start as number | null,
-		billing_mode: cur.billing_mode as ContractInput['billing_mode'],
-		price_cents: cur.price_cents as number,
-		supplies_cents: cur.supplies_cents as number | null,
-		parking_cents: cur.parking_cents as number,
-		other_cents: cur.other_cents as number,
-		...input
-	};
-	const c = validateContract(merged);
-	run(
-		`UPDATE contract SET label = ?, recurrence = ?, start_date = ?, end_date = ?, duration_min = ?, window_start = ?, window_end = ?, fixed_start = ?, preferred_start = ?, billing_mode = ?, price_cents = ?, supplies_cents = ?, parking_cents = ?, other_cents = ? WHERE id = ? AND business_id = ?`,
-		str(c.label, 120), JSON.stringify(c.recurrence), c.start_date, c.end_date ?? null, c.duration_min, c.window_start, c.window_end, c.fixed_start ?? null,
-		c.preferred_start ?? null, c.billing_mode, c.price_cents, c.supplies_cents ?? null, c.parking_cents ?? 0, c.other_cents ?? 0, id, b
+/**
+ * Edit a contract. Identity fields (label, start/end, assigned worker) change in place with an
+ * audit entry; what is sold (recurrence, duration, price, costs, proration) changes from
+ * `effective_from` (default: today, or the start date for a contract that has not started).
+ */
+export function updateContract(
+	b: number,
+	id: number,
+	input: Partial<ContractInput> & { effective_from?: string | null; reason?: string | null },
+	actor: string | null = null
+) {
+	const cur = one<{ id: number; start_date: string; end_date: string | null; label: string | null; worker_id: number | null; scenario_id: number | null }>(
+		`SELECT id, start_date, end_date, label, worker_id, scenario_id FROM contract WHERE id = ? AND business_id = ?`,
+		id, b
 	);
+	if (!cur) throw new ValidationError('Contrat introuvable.');
+	return tx(() => {
+		const start = input.start_date ?? cur.start_date;
+		const end = 'end_date' in input ? input.end_date || null : cur.end_date;
+		if (!isValidDate(start)) throw new ValidationError('Date de début invalide.', 'start_date');
+		if (end && (!isValidDate(end) || end < start)) throw new ValidationError('Date de fin invalide.', 'end_date');
+		const label = 'label' in input ? str(input.label, 120) : cur.label;
+		const worker = 'worker_id' in input ? (input.worker_id ?? null) : cur.worker_id;
+		if (worker && !one(`SELECT 1 FROM worker WHERE id = ? AND business_id = ?`, worker, b)) throw new ValidationError('Intervenant introuvable.');
+		if (start !== cur.start_date || end !== cur.end_date || label !== cur.label || worker !== cur.worker_id) {
+			run(`UPDATE contract SET start_date = ?, end_date = ?, label = ?, worker_id = ? WHERE id = ? AND business_id = ?`, start, end, label, worker, id, b);
+			if (start !== cur.start_date) run(`UPDATE contract_term SET effective_from = ?, anchor_date = CASE WHEN anchor_date = ? THEN ? ELSE anchor_date END WHERE contract_id = ? AND effective_from = ?`, start, cur.start_date, start, id, cur.start_date);
+			audit(b, { entity: 'contract', entityId: id, action: 'contract_edited', reason: input.reason ?? null, old: { start_date: cur.start_date, end_date: cur.end_date, label: cur.label, worker_id: cur.worker_id }, new: { start_date: start, end_date: end, label, worker_id: worker }, actor });
+		}
+		const termKeys = ['recurrence', 'duration_min', 'window_start', 'window_end', 'fixed_start', 'preferred_start', 'billing_mode', 'price_cents', 'price_status', 'proration', 'supplies_cents', 'parking_cents', 'other_cents'] as const;
+		const changes: Record<string, unknown> = {};
+		for (const k of termKeys) if (k in input) changes[k] = (input as Record<string, unknown>)[k];
+		let res: ReturnType<typeof changeTerms> | null = null;
+		if (Object.keys(changes).length) {
+			const today = todayParis();
+			const from = input.effective_from || (start > today ? start : today);
+			res = changeTerms(b, id, changes as never, { effectiveFrom: from, reason: input.reason, actor, source: cur.scenario_id ? 'scenario_edit' : 'edit' });
+		}
+		mirrorContract(id);
+		return { ok: true, term: res };
+	});
 }
 
 export function setException(b: number, contractId: number, e: { date: string; kind: 'skip' | 'move'; new_date?: string | null; new_start?: number | null; note?: string | null }) {

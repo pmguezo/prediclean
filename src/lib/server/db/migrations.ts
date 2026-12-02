@@ -518,5 +518,179 @@ ALTER TABLE prospect ADD COLUMN contact_name TEXT;`
 ALTER TABLE settings ADD COLUMN sender_company TEXT;
 ALTER TABLE settings ADD COLUMN sender_phone TEXT;
 ALTER TABLE settings ADD COLUMN sender_email TEXT;`
+	},
+	{
+		id: 10,
+		name: 'v2 trust: effective-dated terms and assumptions, quote revisions, idempotency, audit, plan version',
+		sql: `
+ALTER TABLE business ADD COLUMN plan_version INTEGER NOT NULL DEFAULT 0;
+
+-- Effective-dated contract terms. The contract row keeps identity, site, dates and status;
+-- what is sold (recurrence, duration, price, proration, costs) lives here, one row per change.
+CREATE TABLE contract_term (
+  id INTEGER PRIMARY KEY,
+  business_id INTEGER NOT NULL REFERENCES business(id) ON DELETE CASCADE,
+  contract_id INTEGER NOT NULL REFERENCES contract(id) ON DELETE CASCADE,
+  effective_from TEXT NOT NULL,
+  recurrence TEXT NOT NULL,
+  anchor_date TEXT NOT NULL,
+  duration_min INTEGER NOT NULL CHECK (duration_min BETWEEN 5 AND 720),
+  window_start INTEGER NOT NULL,
+  window_end INTEGER NOT NULL,
+  fixed_start INTEGER,
+  preferred_start INTEGER,
+  billing_mode TEXT NOT NULL CHECK (billing_mode IN ('per_visit','hourly','monthly')),
+  price_cents INTEGER,
+  price_status TEXT NOT NULL CHECK (price_status IN ('set','missing','free')),
+  proration TEXT NOT NULL DEFAULT 'full' CHECK (proration IN ('full','calendar_days','scheduled_visits')),
+  supplies_cents INTEGER,
+  parking_cents INTEGER NOT NULL DEFAULT 0,
+  other_cents INTEGER NOT NULL DEFAULT 0,
+  source TEXT NOT NULL,
+  reason TEXT,
+  provenance TEXT,
+  quote_revision_id INTEGER,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  created_by TEXT,
+  UNIQUE (contract_id, effective_from),
+  CHECK ((price_status = 'set' AND price_cents > 0) OR (price_status = 'free' AND price_cents = 0) OR (price_status = 'missing' AND price_cents IS NULL))
+);
+CREATE INDEX contract_term_contract ON contract_term(contract_id, effective_from);
+INSERT INTO contract_term (business_id, contract_id, effective_from, recurrence, anchor_date, duration_min, window_start, window_end, fixed_start, preferred_start,
+  billing_mode, price_cents, price_status, proration, supplies_cents, parking_cents, other_cents, source, provenance)
+SELECT business_id, id, start_date, recurrence, start_date, duration_min, window_start, window_end, fixed_start, preferred_start,
+  billing_mode, CASE WHEN price_cents > 0 THEN price_cents ELSE NULL END, CASE WHEN price_cents > 0 THEN 'set' ELSE 'missing' END, 'full',
+  supplies_cents, parking_cents, other_cents, 'migration',
+  CASE WHEN price_cents > 0 THEN 'Repris du contrat pilote (valeurs au moment de la migration ; versions antérieures non conservées par le pilote)'
+       ELSE 'Prix 0 dans le pilote : gratuit ou oubli ? Marqué « prix à définir » à la migration.' END
+FROM contract;
+ALTER TABLE contract ADD COLUMN quote_line TEXT NOT NULL DEFAULT 'main';
+CREATE UNIQUE INDEX contract_quote_line ON contract(quote_id, quote_line) WHERE quote_id IS NOT NULL;
+
+-- Effective-dated planning assumptions (economic profile). The settings row stays the "current" view.
+CREATE TABLE assumption_version (
+  id INTEGER PRIMARY KEY,
+  business_id INTEGER NOT NULL REFERENCES business(id) ON DELETE CASCADE,
+  effective_from TEXT NOT NULL,
+  data TEXT NOT NULL,
+  source TEXT NOT NULL,
+  reason TEXT,
+  provenance TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  created_by TEXT,
+  UNIQUE (business_id, effective_from)
+);
+INSERT INTO assumption_version (business_id, effective_from, data, source, provenance)
+SELECT business_id, '2000-01-01', json_object(
+  'hourlyValueCents', hourly_value_cents, 'vehicleCostPerKmCents', vehicle_cost_per_km_cents, 'vehicleComponents', json(vehicle_components),
+  'targetMarginBp', target_margin_bp, 'defaultSuppliesCents', default_supplies_cents, 'overheadPerHourCents', overhead_per_hour_cents,
+  'overheadPerVisitCents', overhead_per_visit_cents, 'paidWaiting', json(CASE WHEN paid_waiting THEN 'true' ELSE 'false' END), 'bufferMin', buffer_min),
+  'migration', 'Valeurs en vigueur lors de la migration v2 (décembre 2026). Le pilote ne gardait pas l''historique des valeurs économiques : elles s''appliquent à toutes les dates antérieures.'
+FROM settings;
+
+-- Visits: rates frozen at completion/day close, outcome, provenance of each figure.
+ALTER TABLE visit ADD COLUMN rates TEXT;
+ALTER TABLE visit ADD COLUMN rates_source TEXT;
+ALTER TABLE visit ADD COLUMN revenue_basis TEXT;
+ALTER TABLE visit ADD COLUMN closed_at TEXT;
+UPDATE visit SET rates = (SELECT data FROM assumption_version a WHERE a.business_id = visit.business_id ORDER BY effective_from DESC LIMIT 1),
+  rates_source = 'migration : taux en vigueur lors de la migration v2 (taux d''origine non conservés)',
+  revenue_basis = CASE WHEN actual_revenue_cents IS NOT NULL THEN 'actual' ELSE 'estimated' END
+WHERE status = 'completed';
+
+-- Audit trail for corrections (who, when, effective date, reason, old/new).
+CREATE TABLE audit_log (
+  id INTEGER PRIMARY KEY,
+  business_id INTEGER NOT NULL REFERENCES business(id) ON DELETE CASCADE,
+  at TEXT NOT NULL DEFAULT (datetime('now')),
+  actor TEXT,
+  entity TEXT NOT NULL,
+  entity_id INTEGER,
+  action TEXT NOT NULL,
+  effective_date TEXT,
+  reason TEXT,
+  old_value TEXT,
+  new_value TEXT
+);
+CREATE INDEX audit_entity ON audit_log(business_id, entity, entity_id);
+
+-- Quotes: a stable identity from the first UI action, immutable issued revisions.
+ALTER TABLE quote ADD COLUMN client_key TEXT;
+ALTER TABLE quote ADD COLUMN ref TEXT;
+ALTER TABLE quote ADD COLUMN current_rev INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE quote ADD COLUMN sent_at TEXT;
+ALTER TABLE quote ADD COLUMN refused_at TEXT;
+ALTER TABLE quote ADD COLUMN valid_until TEXT;
+ALTER TABLE quote ADD COLUMN customer_id INTEGER REFERENCES customer(id) ON DELETE SET NULL;
+ALTER TABLE quote ADD COLUMN prospect_id INTEGER REFERENCES prospect(id) ON DELETE SET NULL;
+ALTER TABLE quote ADD COLUMN updated_at TEXT;
+CREATE UNIQUE INDEX quote_client_key ON quote(business_id, client_key) WHERE client_key IS NOT NULL;
+CREATE TABLE quote_revision (
+  id INTEGER PRIMARY KEY,
+  business_id INTEGER NOT NULL REFERENCES business(id) ON DELETE CASCADE,
+  quote_id INTEGER NOT NULL REFERENCES quote(id) ON DELETE CASCADE,
+  rev INTEGER NOT NULL,
+  state TEXT NOT NULL DEFAULT 'draft' CHECK (state IN ('draft','issued')),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  issued_at TEXT,
+  title TEXT NOT NULL,
+  inputs TEXT NOT NULL,
+  result TEXT NOT NULL,
+  assumptions TEXT NOT NULL,
+  lines TEXT NOT NULL DEFAULT '[]',
+  billing_mode TEXT NOT NULL,
+  price_cents INTEGER,
+  price_status TEXT NOT NULL DEFAULT 'missing',
+  floor_cents INTEGER,
+  UNIQUE (quote_id, rev)
+);
+INSERT INTO quote_revision (business_id, quote_id, rev, state, created_at, issued_at, title, inputs, result, assumptions, billing_mode, price_cents, price_status, floor_cents)
+SELECT business_id, id, 1, CASE WHEN status = 'accepted' THEN 'issued' ELSE 'draft' END, created_at, accepted_at, title, inputs, result, assumptions, billing_mode,
+  CASE WHEN price_cents > 0 THEN price_cents ELSE NULL END, CASE WHEN price_cents > 0 THEN 'set' ELSE 'missing' END, floor_cents FROM quote;
+UPDATE quote SET ref = 'D-' || substr(created_at, 1, 4) || '-' || printf('%04d', id), updated_at = created_at;
+
+-- Idempotent writes: one stored response per (business, client key).
+CREATE TABLE idempotency (
+  business_id INTEGER NOT NULL REFERENCES business(id) ON DELETE CASCADE,
+  key TEXT NOT NULL,
+  op TEXT NOT NULL,
+  response TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (business_id, key)
+);
+
+-- Scenarios: dated term changes on existing contracts (keep IDs, visits, locks and actuals),
+-- and the baseline version the scenario was last reviewed against.
+ALTER TABLE scenario ADD COLUMN base_version INTEGER;
+ALTER TABLE scenario ADD COLUMN kind TEXT;
+ALTER TABLE scenario ADD COLUMN origin TEXT;
+CREATE TABLE scenario_term (
+  scenario_id INTEGER NOT NULL REFERENCES scenario(id) ON DELETE CASCADE,
+  contract_id INTEGER NOT NULL REFERENCES contract(id) ON DELETE CASCADE,
+  effective_from TEXT NOT NULL,
+  data TEXT NOT NULL,
+  reason TEXT,
+  PRIMARY KEY (scenario_id, contract_id, effective_from)
+);
+
+-- Plan version: bumped by every baseline change, used for stale-baseline detection and cache keys.
+CREATE TRIGGER pv_contract_ins AFTER INSERT ON contract WHEN NEW.scenario_id IS NULL BEGIN UPDATE business SET plan_version = plan_version + 1 WHERE id = NEW.business_id; END;
+CREATE TRIGGER pv_contract_upd AFTER UPDATE ON contract WHEN NEW.scenario_id IS NULL OR OLD.scenario_id IS NULL BEGIN UPDATE business SET plan_version = plan_version + 1 WHERE id = NEW.business_id; END;
+CREATE TRIGGER pv_contract_del AFTER DELETE ON contract WHEN OLD.scenario_id IS NULL BEGIN UPDATE business SET plan_version = plan_version + 1 WHERE id = OLD.business_id; END;
+CREATE TRIGGER pv_term_ins AFTER INSERT ON contract_term BEGIN UPDATE business SET plan_version = plan_version + 1 WHERE id = NEW.business_id AND (SELECT scenario_id FROM contract WHERE id = NEW.contract_id) IS NULL; END;
+CREATE TRIGGER pv_term_upd AFTER UPDATE ON contract_term BEGIN UPDATE business SET plan_version = plan_version + 1 WHERE id = NEW.business_id; END;
+CREATE TRIGGER pv_term_del AFTER DELETE ON contract_term BEGIN UPDATE business SET plan_version = plan_version + 1 WHERE id = OLD.business_id; END;
+CREATE TRIGGER pv_exc_ins AFTER INSERT ON contract_exception BEGIN UPDATE business SET plan_version = plan_version + 1 WHERE id = (SELECT business_id FROM contract WHERE id = NEW.contract_id); END;
+CREATE TRIGGER pv_exc_upd AFTER UPDATE ON contract_exception BEGIN UPDATE business SET plan_version = plan_version + 1 WHERE id = (SELECT business_id FROM contract WHERE id = NEW.contract_id); END;
+CREATE TRIGGER pv_exc_del AFTER DELETE ON contract_exception BEGIN UPDATE business SET plan_version = plan_version + 1 WHERE id = (SELECT business_id FROM contract WHERE id = OLD.contract_id); END;
+CREATE TRIGGER pv_visit_ins AFTER INSERT ON visit BEGIN UPDATE business SET plan_version = plan_version + 1 WHERE id = NEW.business_id; END;
+CREATE TRIGGER pv_visit_upd AFTER UPDATE ON visit BEGIN UPDATE business SET plan_version = plan_version + 1 WHERE id = NEW.business_id; END;
+CREATE TRIGGER pv_visit_del AFTER DELETE ON visit BEGIN UPDATE business SET plan_version = plan_version + 1 WHERE id = OLD.business_id; END;
+CREATE TRIGGER pv_assump_ins AFTER INSERT ON assumption_version BEGIN UPDATE business SET plan_version = plan_version + 1 WHERE id = NEW.business_id; END;
+CREATE TRIGGER pv_assump_upd AFTER UPDATE ON assumption_version BEGIN UPDATE business SET plan_version = plan_version + 1 WHERE id = NEW.business_id; END;
+CREATE TRIGGER pv_unav_ins AFTER INSERT ON unavailability BEGIN UPDATE business SET plan_version = plan_version + 1 WHERE id = NEW.business_id; END;
+CREATE TRIGGER pv_unav_del AFTER DELETE ON unavailability BEGIN UPDATE business SET plan_version = plan_version + 1 WHERE id = OLD.business_id; END;
+CREATE TRIGGER pv_settings_upd AFTER UPDATE ON settings BEGIN UPDATE business SET plan_version = plan_version + 1 WHERE id = NEW.business_id; END;
+`
 	}
 ];

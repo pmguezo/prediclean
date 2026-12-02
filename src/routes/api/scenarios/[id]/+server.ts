@@ -1,12 +1,32 @@
 import { json, error } from '@sveltejs/kit';
 import { bid, body, guard, intParam } from '#lib/server/http.ts';
-import { acceptScenario, discardScenario, modifyInScenario, removeFromScenario, restoreInScenario } from '#lib/server/scenarios.ts';
+import {
+	acceptScenario, discardScenario, markReviewed, modifyInScenario, removeFromScenario, renameScenario, restoreInScenario, scenarioPreview
+} from '#lib/server/scenarios.ts';
+import { isValidDate } from '#lib/domain/dates.ts';
 import type { RequestHandler } from './$types';
+
+/** Preview: appointments, terms and money that change; conflicts classified; stale baseline flag. */
+export const GET: RequestHandler = ({ locals, params, url }) => {
+	const from = url.searchParams.get('from');
+	const to = url.searchParams.get('to');
+	if ((from && !isValidDate(from)) || (to && !isValidDate(to))) error(400, 'Période invalide');
+	return json(guard(() => scenarioPreview(bid(locals), intParam(params.id), from ?? undefined, to ?? undefined)));
+};
 
 export const POST: RequestHandler = async ({ request, locals, params }) => {
 	const b = bid(locals);
 	const id = intParam(params.id);
-	const a = await body<{ action: 'remove' | 'restore' | 'modify' | 'accept' | 'discard'; contractId?: number; fromDate?: string; changes?: Record<string, unknown> }>(request);
+	const a = await body<{
+		action: 'remove' | 'restore' | 'modify' | 'accept' | 'discard' | 'reviewed' | 'rename';
+		contractId?: number;
+		fromDate?: string;
+		changes?: Record<string, unknown>;
+		reason?: string | null;
+		name?: string;
+		reviewedVersion?: number | null;
+		acknowledge?: string[];
+	}>(request);
 	return json(
 		guard(() => {
 			switch (a.action) {
@@ -15,9 +35,13 @@ export const POST: RequestHandler = async ({ request, locals, params }) => {
 				case 'restore':
 					return restoreInScenario(b, id, a.contractId!), { ok: true };
 				case 'modify':
-					return { id: modifyInScenario(b, id, a.contractId!, a.changes ?? {}, a.fromDate!) };
+					return { id: modifyInScenario(b, id, a.contractId!, a.changes ?? {}, a.fromDate!, a.reason) };
+				case 'reviewed':
+					return markReviewed(b, id);
+				case 'rename':
+					return renameScenario(b, id, a.name ?? ''), { ok: true };
 				case 'accept':
-					return acceptScenario(b, id);
+					return acceptScenario(b, id, { reviewedVersion: a.reviewedVersion, acknowledge: a.acknowledge, idempotencyKey: request.headers.get('idempotency-key') });
 				case 'discard':
 					return discardScenario(b, id), { ok: true };
 				default:

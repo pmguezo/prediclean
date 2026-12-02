@@ -1,5 +1,7 @@
 import { one, run, tx } from './db/index.ts';
 import { vehicleCostPerKm, type VehicleComponents } from '#lib/domain/pricing.ts';
+import { assumptionResolver, recordAssumptions, type EconomicAssumptions } from './terms.ts';
+import { todayParis } from '#lib/domain/dates.ts';
 
 export interface BreakRule {
 	label: string;
@@ -134,13 +136,8 @@ export interface SettingsPatch {
 	sender?: { name?: string | null; company?: string | null; phone?: string | null; email?: string | null };
 }
 
-export class ValidationError extends Error {
-	field?: string;
-	constructor(message: string, field?: string) {
-		super(message);
-		this.field = field;
-	}
-}
+import { ValidationError } from './errors.ts';
+export { ValidationError };
 
 function intIn(v: unknown, lo: number, hi: number, field: string, label: string): number {
 	const n = Number(v);
@@ -243,7 +240,25 @@ const COLS: Record<string, (p: SettingsPatch) => [string, unknown][]> = {
 	]
 };
 
-export function updateSettings(businessId: number, patch: SettingsPatch): Settings {
+export function economicSnapshot(s: Settings): EconomicAssumptions {
+	return {
+		hourlyValueCents: s.hourlyValueCents,
+		vehicleCostPerKmCents: s.vehicleCostPerKmCents,
+		vehicleComponents: s.vehicleComponents,
+		targetMarginBp: s.targetMarginBp,
+		defaultSuppliesCents: s.defaultSuppliesCents,
+		overheadPerHourCents: s.overheadPerHourCents,
+		overheadPerVisitCents: s.overheadPerVisitCents,
+		paidWaiting: s.paidWaiting,
+		bufferMin: s.bufferMin
+	};
+}
+
+/**
+ * Update settings. Economic assumptions are effective-dated: a change creates a new
+ * version from `effectiveFrom` (default today); earlier dates keep their values.
+ */
+export function updateSettings(businessId: number, patch: SettingsPatch, opts: { effectiveFrom?: string; reason?: string | null; actor?: string | null } = {}): Settings {
 	const p = validatePatch(patch);
 	const before = getSettings(businessId);
 	tx(() => {
@@ -262,6 +277,17 @@ export function updateSettings(businessId: number, patch: SettingsPatch): Settin
 			const a = JSON.stringify(before[k]);
 			const b = JSON.stringify(after[k]);
 			if (a !== b) run(`INSERT INTO assumption_log (business_id, field, old_value, new_value) VALUES (?, ?, ?, ?)`, businessId, k, a, b);
+		}
+		const econBefore = JSON.stringify(economicSnapshot(before));
+		const econAfter = economicSnapshot(after);
+		const hasVersion = one(`SELECT 1 FROM assumption_version WHERE business_id = ?`, businessId);
+		if (!hasVersion) recordAssumptions(businessId, econAfter, '2000-01-01', { source: 'initial', reason: 'Valeurs de départ', actor: opts.actor });
+		else if (econBefore !== JSON.stringify(econAfter)) {
+			const from = opts.effectiveFrom ?? todayParis();
+			if (from < todayParis() && !opts.reason) throw new ValidationError('Une correction rétroactive des hypothèses demande un motif.', 'reason');
+			const prev = assumptionResolver(businessId)(from).data;
+			const changed = Object.fromEntries(Object.entries(econAfter).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify((economicSnapshot(before) as Record<string, unknown>)[k])));
+			recordAssumptions(businessId, { ...prev, ...changed } as EconomicAssumptions, from, { source: 'reglages', reason: opts.reason, actor: opts.actor });
 		}
 	});
 	return getSettings(businessId);

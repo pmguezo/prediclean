@@ -24,7 +24,12 @@ export const load: PageServerLoad = ({ locals, url }) => {
 			prospect = { id: p.id, title: p.title, site_id: p.site_id, lat: pos?.lat ?? null, lng: pos?.lng ?? null, address: pos?.address ?? null, buyer };
 		}
 	}
+	const devisId = Number(url.searchParams.get('devis')) || null;
+	const devis = devisId
+		? (one<{ id: number; ref: string | null; current_rev: number; status: string }>(`SELECT id, ref, current_rev, status FROM quote WHERE id = ? AND business_id = ? AND status != 'accepted'`, devisId, b) ?? null)
+		: null;
 	return {
+		devis: devis ? { id: devis.id, ref: devis.ref, rev: devis.current_rev, status: devis.status } : null,
 		sites,
 		scenarios,
 		prospect,

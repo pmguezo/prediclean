@@ -2,7 +2,7 @@
 	import Papa from 'papaparse';
 	import { goto } from '$app/navigation';
 
-	type Target = 'customer' | 'kind' | 'email' | 'phone' | 'site' | 'street' | 'postcode' | 'city' | 'days' | 'start' | 'duration' | 'price' | 'billing' | '';
+	type Target = 'customer' | 'kind' | 'email' | 'phone' | 'site' | 'street' | 'postcode' | 'city' | 'days' | 'start' | 'duration' | 'price' | 'billing' | 'startDate' | 'endDate' | '';
 	const TARGETS: { key: Target; label: string; guess: RegExp }[] = [
 		{ key: 'customer', label: 'Client (syndic, entreprise)', guess: /client|syndic|soci[eé]t[eé]|donneur/i },
 		{ key: 'kind', label: 'Type de client', guess: /^type/i },
@@ -16,7 +16,9 @@
 		{ key: 'start', label: 'Heure de passage', guess: /heure|horaire/i },
 		{ key: 'duration', label: 'Durée (min ou h)', guess: /dur[eé]e|temps/i },
 		{ key: 'price', label: 'Prix HT', guess: /prix|tarif|montant/i },
-		{ key: 'billing', label: 'Facturation (passage / heure / mois)', guess: /factur/i }
+		{ key: 'billing', label: 'Facturation (passage / heure / mois)', guess: /factur/i },
+		{ key: 'startDate', label: 'Début du contrat (AAAA-MM-JJ ou JJ/MM/AAAA)', guess: /d[eé]but/i },
+		{ key: 'endDate', label: 'Fin du contrat (facultatif)', guess: /^fin/i }
 	];
 	let fileName = $state('');
 	let headers = $state<string[]>([]);
@@ -73,10 +75,27 @@
 		const n = Number(s.replace(',', '.').replace(/[^\d.]/g, ''));
 		return Number.isFinite(n) && n > 0 ? Math.round(n) : null;
 	}
-	function parsePrice(s: string) {
+	/** empty → price to be defined (never 0); "gratuit" → intentionally free */
+	function parsePrice(s: string): { cents: number | null; free: boolean; bad: boolean } {
+		if (/gratuit|offert/i.test(s)) return { cents: 0, free: true, bad: false };
+		if (!s.trim()) return { cents: null, free: false, bad: false };
 		const n = Number(s.replace(/\s|€/g, '').replace(',', '.'));
-		return Number.isFinite(n) && s !== '' ? Math.round(n * 100) : null;
+		if (!Number.isFinite(n) || n < 0) return { cents: null, free: false, bad: true };
+		if (n === 0) return { cents: null, free: false, bad: true };
+		return { cents: Math.round(n * 100), free: false, bad: false };
 	}
+	function parseDate(s: string): string | null {
+		const t = s.trim();
+		if (!t) return null;
+		if (/^\d{4}-\d{2}-\d{2}$/.test(t)) return t;
+		const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(t);
+		return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : null;
+	}
+	function priceLabel(s: string) {
+		const p = parsePrice(s);
+		return p.free ? 'gratuit' : p.bad ? `${s} (0 ou illisible : à définir)` : p.cents === null ? 'à définir' : s;
+	}
+	let result = $state<null | { customers: number; sites: number; contracts: number; missingPrice: number; skipped: { row: number; reason: string; duplicateOf: { id: number; name: string } | null }[] }>(null);
 	const address = (r: Record<string, string>) => [val(r, 'street'), val(r, 'postcode'), val(r, 'city')].filter(Boolean).join(' ');
 
 	async function check() {
@@ -118,8 +137,13 @@
 					weekdays: parseDays(val(r, 'days')),
 					startMin: parseTime(val(r, 'start')),
 					duration: parseDuration(val(r, 'duration')),
-					priceCents: parsePrice(val(r, 'price')),
-					billing: /mois|mens/.test(b) ? 'monthly' : /heure|h\b/.test(b) ? 'hourly' : 'per_visit'
+					priceCents: parsePrice(val(r, 'price')).cents,
+					free: parsePrice(val(r, 'price')).free,
+					billing: /mois|mens/.test(b) ? 'monthly' : /heure|h\b/.test(b) ? 'hourly' : 'per_visit',
+					startDate: parseDate(val(r, 'startDate')),
+					endDate: parseDate(val(r, 'endDate')),
+					// a row the owner re-ticked although it looked like an existing site
+					allowDuplicate: !!checked![i].duplicateOf
 				};
 			});
 		try {
@@ -127,7 +151,8 @@
 			const j = await res.json();
 			if (!res.ok) err = j.message;
 			else {
-				msg = `Import terminé : ${j.customers} client(s), ${j.sites} site(s), ${j.contracts} contrat(s) de passages.`;
+				result = j;
+				msg = `Import terminé : ${j.customers} client(s), ${j.sites} site(s), ${j.contracts} contrat(s) de passages.${j.missingPrice ? ` ${j.missingPrice} contrat(s) sans prix : complétez-les depuis la fiche du site, vos prévisions les signalent.` : ''}`;
 				rows = [];
 				checked = null;
 			}
@@ -146,7 +171,14 @@
 <svelte:head><title>Importer un tableau · Prediclean</title></svelte:head>
 <h1>Importer un tableau</h1>
 <p class="muted lead">Si vous suivez déjà vos clients dans un tableur, enregistrez-le en CSV et importez-le : vous choisissez quelle colonne correspond à quoi, vous voyez un aperçu, et les sites déjà présents sont signalés.</p>
+<p class="small"><a href="/exemple-import.csv" download>Télécharger un exemple de fichier CSV</a> (données fictives : jours, heure, durée, prix vide = « à définir », « gratuit » pour un passage offert, dates de début et de fin).</p>
 {#if msg}<p class="notice ok" role="status">{msg} <a href="/app/clients">Voir mes clients</a></p>{/if}
+{#if result?.skipped.length}
+	<div class="notice warn" role="status">
+		<p>{result.skipped.length} ligne(s) non importée(s) parce que le site existe déjà (vérifié au moment de l’import) :</p>
+		<ul class="small">{#each result.skipped as k (k.row)}<li>Ligne {k.row} : {k.reason}{k.duplicateOf ? ` (${k.duplicateOf.name})` : ''}</li>{/each}</ul>
+	</div>
+{/if}
 {#if err}<p class="notice warn" role="alert">{err}</p>{/if}
 
 <section class="panel">
@@ -188,7 +220,7 @@
 							<td>{parseDays(val(r, 'days')).map((d) => ['lun', 'mar', 'mer', 'jeu', 'ven', 'sam', 'dim'][d - 1]).join(', ')}</td>
 							<td>{val(r, 'start')}</td>
 							<td>{parseDuration(val(r, 'duration')) ?? ''}{parseDuration(val(r, 'duration')) ? ' min' : ''}</td>
-							<td>{val(r, 'price')}</td>
+							<td>{priceLabel(val(r, 'price'))}</td>
 							{#if checked}
 								<td>
 									<span class="tag {STATUS[checked[i].status]?.[0]}">{STATUS[checked[i].status]?.[1] ?? checked[i].status}</span>
@@ -202,7 +234,7 @@
 			</table>
 		</div>
 		{#if checked}
-			<p class="small">Les lignes déjà présentes (même adresse ou point à moins de 25 m) et les doublons du fichier sont décochées. Les adresses « à vérifier » sont importées et signalées : corrigez leur point depuis la fiche du site.</p>
+			<p class="small">Les lignes déjà présentes (même adresse ou point à moins de 25 m) et les doublons du fichier sont décochées ; si vous en recochez une, elle sera importée comme un nouveau site. Un prix vide reste « à définir » (jamais 0 €). Les adresses « à vérifier » sont importées et signalées : corrigez leur point depuis la fiche du site.</p>
 			<button class="btn primary" onclick={commit} disabled={busy}>Importer {include.filter(Boolean).length} ligne(s)</button>
 			<button class="btn" onclick={() => goto('/app/clients')}>Annuler</button>
 		{/if}

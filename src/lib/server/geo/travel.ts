@@ -24,14 +24,28 @@ interface CacheRow {
 	fetched_at: string;
 }
 
-export function getLeg(businessId: number, from: Loc, to: Loc, opts: { enqueue?: boolean } = {}): Leg {
+/** Incremented whenever a route or a travel correction changes (cache keys for day orders). */
+export let travelEpoch = 0;
+export function bumpTravelEpoch() {
+	travelEpoch++;
+}
+
+import type { Statement } from 'better-sqlite3';
+const stmtCache = new WeakMap<object, Map<string, Statement<unknown[]>>>();
+function stmt(sql: string) {
 	const db = getDb();
-	const ov = db
-		.prepare(`SELECT minutes, meters, note, updated_at FROM travel_override WHERE business_id = ? AND from_key = ? AND to_key = ?`)
+	let m = stmtCache.get(db);
+	if (!m) stmtCache.set(db, (m = new Map()));
+	let st = m.get(sql);
+	if (!st) m.set(sql, (st = db.prepare<unknown[]>(sql)));
+	return st;
+}
+
+export function getLeg(businessId: number, from: Loc, to: Loc, opts: { enqueue?: boolean } = {}): Leg {
+	const ov = stmt(`SELECT minutes, meters, note, updated_at FROM travel_override WHERE business_id = ? AND from_key = ? AND to_key = ?`)
 		.get(businessId, from.key, to.key) as { minutes: number; meters: number; note: string | null; updated_at: string } | undefined;
 	if (ov) return { minutes: ov.minutes, meters: ov.meters, source: 'manual', uncertain: false, fetchedAt: ov.updated_at, note: ov.note ?? 'corrigé par vous' };
-	const row = db
-		.prepare(`SELECT minutes, meters, status, error, fetched_at FROM route_cache WHERE from_key = ? AND to_key = ?`)
+	const row = stmt(`SELECT minutes, meters, status, error, fetched_at FROM route_cache WHERE from_key = ? AND to_key = ?`)
 		.get(from.key, to.key) as CacheRow | undefined;
 	if (row && row.status === 'ok' && row.minutes !== null && row.meters !== null) {
 		const stale = Date.parse(row.fetched_at + 'Z') < Date.now() - ROUTE_MAX_AGE_DAYS * 86400_000;
@@ -45,10 +59,7 @@ export function getLeg(businessId: number, from: Loc, to: Loc, opts: { enqueue?:
 }
 
 export function enqueue(from: Loc, to: Loc) {
-	getDb()
-		.prepare(
-			`INSERT OR IGNORE INTO route_queue (from_key, to_key, from_lat, from_lng, to_lat, to_lng) VALUES (?, ?, ?, ?, ?, ?)`
-		)
+	stmt(`INSERT OR IGNORE INTO route_queue (from_key, to_key, from_lat, from_lng, to_lat, to_lng) VALUES (?, ?, ?, ?, ?, ?)`)
 		.run(from.key, to.key, from.lat, from.lng, to.lat, to.lng);
 }
 
@@ -70,6 +81,7 @@ export async function fetchAndStore(from: Loc, to: Loc, timeoutMs = 8000): Promi
 			   fetched_at = excluded.fetched_at, attempts = attempts + 1`
 		).run(from.key, to.key, from.lat, from.lng, to.lat, to.lng, r.minutes, r.meters);
 		db.prepare(`DELETE FROM route_queue WHERE from_key = ? AND to_key = ?`).run(from.key, to.key);
+		bumpTravelEpoch();
 		return { ok: true };
 	} catch (e) {
 		const kind = e instanceof ProviderError ? e.kind : 'network';
@@ -124,8 +136,15 @@ export async function ensureLegs(
 	return { fetched, failed, skipped: Math.max(0, missing.length - budget) };
 }
 
+/** Travel function for one computation: legs are memoised for its lifetime. */
 export function travelFn(businessId: number) {
-	return (from: Loc, to: Loc) => getLeg(businessId, from, to);
+	const memo = new Map<string, Leg>();
+	return (from: Loc, to: Loc) => {
+		const k = `${from.key}>${to.key}`;
+		let l = memo.get(k);
+		if (!l) memo.set(k, (l = getLeg(businessId, from, to)));
+		return l;
+	};
 }
 
 /** Background worker step: fetch a few queued legs. */

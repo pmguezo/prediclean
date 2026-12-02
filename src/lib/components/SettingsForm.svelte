@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { todayParis } from '#lib/domain/dates.ts';
 	import { untrack } from 'svelte';
 	import AddressInput, { type PickedAddress } from './AddressInput.svelte';
 	import MoneyInput from './MoneyInput.svelte';
@@ -62,6 +63,8 @@
 		{ key: 'otherPerKmCents', label: 'Autre (ou un total unique)', hint: 'Si vous préférez une seule valeur, mettez-la ici et laissez le reste à 0' }
 	];
 
+	let effectiveFrom = $state(todayParis());
+	let reason = $state('');
 	async function save(e: SubmitEvent) {
 		e.preventDefault();
 		error = '';
@@ -98,7 +101,11 @@
 		}
 		if (mode === 'onboarding') patch.onboarded = true;
 		try {
-			const res = await fetch('/api/settings', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(patch) });
+			const res = await fetch('/api/settings', {
+				method: 'PATCH',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify(mode === 'edit' ? { ...patch, _effectiveFrom: effectiveFrom, _reason: reason || null } : patch)
+			});
 			if (!res.ok) {
 				const j = await res.json().catch(() => ({}));
 				error = j.message ?? `Enregistrement impossible (${res.status}).`;
@@ -220,6 +227,16 @@
 		<AddressInput id="regionpick" label="Centrer la carte sur" bind:value={region} hint="Laissez vide pour garder le centre actuel ({init.regionName})." />
 	</details>
 
+	{#if mode === 'edit'}
+		<section class="panel">
+			<h2>À partir de quand ?</h2>
+			<p class="small muted">Un changement de valeur horaire, de coût véhicule, de fournitures, de frais ou de marge s’applique à partir de cette date. Les jours passés et les passages déjà relevés gardent leurs chiffres.</p>
+			<div class="grid-2">
+				<div class="field"><label for="eff">Date d’effet des hypothèses économiques</label><input id="eff" type="date" bind:value={effectiveFrom} /></div>
+				<div class="field"><label for="eff-r">Motif {effectiveFrom < todayParis() ? '(obligatoire : date passée)' : '(facultatif)'}</label><input id="eff-r" type="text" bind:value={reason} /></div>
+			</div>
+		</section>
+	{/if}
 	{#if error}<p class="notice danger" role="alert">{error}</p>{/if}
 	{#if saved && mode === 'edit'}<p class="notice ok" role="status">Réglages enregistrés. Les devis déjà acceptés gardent les hypothèses de leur date.</p>{/if}
 	<div class="actions">

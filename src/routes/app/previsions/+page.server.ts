@@ -16,8 +16,11 @@ export const load: PageServerLoad = ({ locals }) => {
 		   FROM contract c JOIN site s ON s.id = c.site_id WHERE c.business_id = ? AND c.scenario_id IS NOT NULL
 		 UNION ALL
 		 SELECT r.scenario_id, 'retrait', r.contract_id, s.name, r.from_date, NULL, NULL, NULL
-		   FROM scenario_removal r JOIN contract c ON c.id = r.contract_id JOIN site s ON s.id = c.site_id WHERE c.business_id = ?`,
-		b, b
+		   FROM scenario_removal r JOIN contract c ON c.id = r.contract_id JOIN site s ON s.id = c.site_id WHERE c.business_id = ?
+		 UNION ALL
+		 SELECT t.scenario_id, 'modification', t.contract_id, s.name, t.effective_from, json_extract(t.data, '$.price_cents'), json_extract(t.data, '$.billing_mode'), NULL
+		   FROM scenario_term t JOIN contract c ON c.id = t.contract_id JOIN site s ON s.id = c.site_id WHERE c.business_id = ?`,
+		b, b, b
 	).map((i) => ({ ...i, recurrenceText: i.recurrence ? describeRecurrence(JSON.parse(i.recurrence)) : null }));
 	return { scenarios, contracts, scenarioItems };
 };

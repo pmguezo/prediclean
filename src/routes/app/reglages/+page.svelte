@@ -121,6 +121,22 @@
 
 <section class="panel block">
 	<h2>Historique des hypothèses</h2>
+	<h3>Versions datées (utilisées pour les prévisions et le réalisé)</h3>
+	<table class="data small">
+		<thead><tr><th>À partir du</th><th class="r">Valeur de l’heure</th><th class="r">Véhicule</th><th class="r">Réserve</th><th>Origine</th></tr></thead>
+		<tbody>
+			{#each data.versions as v (v.effectiveFrom)}
+				<tr>
+					<td>{v.effectiveFrom === '2000-01-01' ? 'toujours (valeur d’origine)' : v.effectiveFrom.split('-').reverse().join('/')}</td>
+					<td class="r num">{(v.hourly / 100).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' })}</td>
+					<td class="r num">{(v.perKm / 100).toLocaleString('fr-FR')} €/km</td>
+					<td class="r num">{(v.marginBp / 100).toLocaleString('fr-FR')} %</td>
+					<td class="small">{v.reason ?? v.source}{v.provenance ? ` · ${v.provenance}` : ''}</td>
+				</tr>
+			{/each}
+		</tbody>
+	</table>
+	<h3>Toutes les modifications</h3>
 	{#if data.log.length === 0}
 		<p class="muted">Aucune modification pour l’instant.</p>
 	{:else}

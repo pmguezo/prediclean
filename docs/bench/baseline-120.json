@@ -1,0 +1,12 @@
+{
+  "at": "2026-12-02T18:40:00Z",
+  "revision": "d982e7a (pilot engine)",
+  "providers": "offline (estimations)",
+  "dataset": { "contracts": 120, "sites": 121 },
+  "results": [
+    { "name": "ouvrir un jour (roundView 1 j)", "ms": [1277.1, 1228.3, 1322.6] },
+    { "name": "ouvrir une semaine (roundView 7 j)", "ms": [5734.9, 6832.9, 6103.3] },
+    { "name": "prévision du mois", "ms": [25078, 23489.7, 28781] },
+    { "name": "prévision de l’année", "ms": null, "note": "abandonné : le processus a dépassé 9 Go de mémoire (VPS saturé) ; la reconstruction jour par jour ne passe pas à cette taille" }
+  ]
+}

@@ -86,7 +86,7 @@ function matches(r: Recurrence, d: ISODate, anchor: ISODate): boolean {
  */
 export function generateOccurrences(
 	r: Recurrence,
-	contract: { startDate: ISODate; endDate?: ISODate | null },
+	contract: { startDate: ISODate; endDate?: ISODate | null; anchor?: ISODate | null },
 	from: ISODate,
 	to: ISODate,
 	exceptions: ExceptionRule[] = []
@@ -103,7 +103,7 @@ export function generateOccurrences(
 	const scanHi = contract.endDate && contract.endDate < addDays(hi, 31) ? contract.endDate : addDays(hi, 31);
 	if (parseDate(scanHi) < parseDate(scanLo)) return [];
 	for (let d = scanLo; d <= scanHi; d = addDays(d, 1)) {
-		if (!matches(r, d, contract.startDate)) continue;
+		if (!matches(r, d, contract.anchor ?? contract.startDate)) continue;
 		const ex = exByDate.get(d);
 		if (ex?.kind === 'skip') continue;
 		if (ex?.kind === 'move' && ex.newDate) {

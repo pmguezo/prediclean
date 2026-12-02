@@ -19,6 +19,8 @@ export function newDraft(defaultSupplies: number | null = null): ContractDraft {
 		fixed_start: 8 * 60,
 		billing_mode: 'per_visit',
 		price_cents: null,
+		price_free: false,
+		proration: 'full',
 		supplies_cents: defaultSupplies,
 		parking_cents: 0
 	};
@@ -42,7 +44,9 @@ export function draftToContract(d: ContractDraft) {
 		fixed_start: d.fixed ? d.fixed_start : null,
 		preferred_start: null,
 		billing_mode: d.billing_mode,
-		price_cents: d.price_cents ?? 0,
+		price_cents: d.price_free ? 0 : d.price_cents,
+		price_status: d.price_free ? 'free' : d.price_cents === null ? 'missing' : 'set',
+		proration: d.proration,
 		supplies_cents: d.supplies_cents,
 		parking_cents: d.parking_cents ?? 0
 	};

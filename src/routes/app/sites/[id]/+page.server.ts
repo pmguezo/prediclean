@@ -4,6 +4,7 @@ import { plannedVisits } from '#lib/server/round.ts';
 import { describeRecurrence, type Recurrence } from '#lib/domain/recurrence.ts';
 import { addDays, todayParis } from '#lib/domain/dates.ts';
 import { visitRevenue } from '#lib/server/visits.ts';
+import { termAt, termsByContract } from '#lib/server/terms.ts';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ locals, params }) => {
@@ -20,6 +21,13 @@ export const load: PageServerLoad = ({ locals, params }) => {
 	}>(
 		`SELECT c.*, s.name AS scenario_name FROM contract c LEFT JOIN scenario s ON s.id = c.scenario_id WHERE c.site_id = ? AND c.business_id = ? ORDER BY c.scenario_id IS NOT NULL, c.id`, id, b
 	).map((c) => ({ ...c, recurrenceText: describeRecurrence(JSON.parse(c.recurrence) as Recurrence) }));
+	const termRows = termsByContract(contracts.map((c) => c.id));
+	const today0 = todayParis();
+	const contractsWithTerms = contracts.map((c) => {
+		const terms = (termRows.get(c.id) ?? []).map((t) => ({ ...t, recurrenceText: describeRecurrence(t.recurrence) }));
+		const current = termAt(termRows.get(c.id), today0);
+		return { ...c, terms, current: current ? { ...current, recurrenceText: describeRecurrence(current.recurrence) } : null };
+	});
 	const today = todayParis();
 	const upcoming = plannedVisits(b, today, addDays(today, 56)).filter((v) => v.contract.site_id === id).slice(0, 16)
 		.map((v) => ({ key: v.key, contractId: v.contract.id, date: v.date, originalDate: v.originalDate, moved: v.moved, locked: !!v.visit?.locked, planned: v.visit?.planned_start ?? null }));
@@ -30,10 +38,10 @@ export const load: PageServerLoad = ({ locals, params }) => {
 	);
 	// past planned visits not yet recorded (last 4 weeks)
 	const toRecord = plannedVisits(b, addDays(today, -28), addDays(today, -1)).filter((v) => v.contract.site_id === id && (!v.visit || v.visit.status === 'planned'))
-		.map((v) => ({ contractId: v.contract.id, date: v.date, duration: v.contract.duration_min, revenue: visitRevenue(b, v.contract.id, v.date) }));
+		.map((v) => ({ contractId: v.contract.id, date: v.date, duration: v.term.duration_min, revenue: visitRevenue(b, v.contract.id, v.date).cents }));
 	const exceptions = all<{ contract_id: number; date: string; kind: string; new_date: string | null; note: string | null }>(
 		`SELECT e.contract_id, e.date, e.kind, e.new_date, e.note FROM contract_exception e JOIN contract c ON c.id = e.contract_id WHERE c.site_id = ? AND c.business_id = ? ORDER BY e.date`, id, b
 	);
 	const prospect = one<{ id: number; status: string }>(`SELECT id, status FROM prospect WHERE site_id = ? AND business_id = ?`, id, b);
-	return { site, customer, contracts, upcoming, past, toRecord, exceptions, prospect, today };
+	return { site, customer, contracts: contractsWithTerms, upcoming, past, toRecord, exceptions, prospect, today };
 };

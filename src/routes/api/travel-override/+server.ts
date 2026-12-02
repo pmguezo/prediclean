@@ -1,3 +1,4 @@
+import { bumpTravelEpoch } from '#lib/server/geo/travel.ts';
 import { json, error } from '@sveltejs/kit';
 import { run } from '#lib/server/db/index.ts';
 import { bid, body } from '#lib/server/http.ts';
@@ -12,6 +13,7 @@ export const PUT: RequestHandler = async ({ request, locals }) => {
 	const d = Number(b.meters);
 	if (!(m > 0 && m < 600)) error(400, 'Durée de trajet invalide (elle ne peut pas être nulle)');
 	if (!(d >= 0 && d < 1_000_000)) error(400, 'Distance invalide');
+	bumpTravelEpoch();
 	run(
 		`INSERT INTO travel_override (business_id, from_key, to_key, minutes, meters, note) VALUES (?, ?, ?, ?, ?, ?)
 		 ON CONFLICT(business_id, from_key, to_key) DO UPDATE SET minutes = excluded.minutes, meters = excluded.meters, note = excluded.note, updated_at = datetime('now')`,
@@ -21,6 +23,7 @@ export const PUT: RequestHandler = async ({ request, locals }) => {
 };
 
 export const DELETE: RequestHandler = ({ url, locals }) => {
+	bumpTravelEpoch();
 	run(`DELETE FROM travel_override WHERE business_id = ? AND from_key = ? AND to_key = ?`, bid(locals), url.searchParams.get('from'), url.searchParams.get('to'));
 	return json({ ok: true });
 };

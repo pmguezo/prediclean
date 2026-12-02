@@ -1,4 +1,5 @@
 import { all } from '#lib/server/db/index.ts';
+import { assumptionVersions } from '#lib/server/terms.ts';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ locals }) => {
@@ -8,6 +9,7 @@ export const load: PageServerLoad = ({ locals }) => {
 			`SELECT changed_at, field, old_value, new_value FROM assumption_log WHERE business_id = ? ORDER BY id DESC LIMIT 30`,
 			b
 		),
+		versions: assumptionVersions(b).map((v) => ({ effectiveFrom: v.effective_from, source: v.source, reason: v.reason, provenance: v.provenance, hourly: v.data.hourlyValueCents, perKm: v.data.vehicleCostPerKmCents, marginBp: v.data.targetMarginBp })),
 		catalog: all<{ id: number; name: string; unit: string; unit_price_cents: number | null; price_date: string | null; notes: string | null }>(
 			`SELECT id, name, unit, unit_price_cents, price_date, notes FROM catalog_item WHERE business_id = ? ORDER BY name`,
 			b

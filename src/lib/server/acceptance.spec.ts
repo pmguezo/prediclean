@@ -182,7 +182,7 @@ describe('fixed-monthly billing in a month with five visits', () => {
 		const rec = monthlyReconciliation(b, '2026-12').find((r) => r.contractId === c)!;
 		expect(rec.visits).toBe(5);
 		expect(rec.allocations.map((a) => a.allocated)).toEqual([4400, 4400, 4400, 4400, 4400]);
-		expect(rec.allocations.reduce((s, a) => s + a.allocated, 0)).toBe(22000);
+		expect(rec.allocations.reduce((s, a) => s + (a.allocated ?? 0), 0)).toBe(22000);
 		const withC = planTotals(b, '2026-12-01', '2026-12-31').totals.revenueCents;
 		run(`DELETE FROM contract WHERE id = ?`, c);
 		expect(withC - planTotals(b, '2026-12-01', '2026-12-31').totals.revenueCents).toBe(22000);

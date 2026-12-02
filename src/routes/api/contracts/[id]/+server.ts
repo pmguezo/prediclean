@@ -6,9 +6,8 @@ import { todayParis, addDays } from '#lib/domain/dates.ts';
 import type { RequestHandler } from './$types';
 
 export const PATCH: RequestHandler = async ({ request, locals, params }) => {
-	const c = await body<Partial<ContractInput>>(request);
-	guard(() => updateContract(bid(locals), intParam(params.id), c));
-	return json({ ok: true });
+	const c = await body<Partial<ContractInput> & { effective_from?: string | null; reason?: string | null }>(request);
+	return json(guard(() => updateContract(bid(locals), intParam(params.id), c, locals.user?.id ?? null)));
 };
 /** End a contract: no visits from today on; past visits and actuals stay. */
 export const DELETE: RequestHandler = ({ locals, params }) => {
