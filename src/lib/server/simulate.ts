@@ -4,6 +4,7 @@ import { buildDay } from './round.ts';
 import { ensureLegs, makeLoc, travelFn } from './geo/travel.ts';
 import { one } from './db/index.ts';
 import { signPayload } from './sign.ts';
+import { profileDataAt } from './econ.ts';
 import { planVersion } from './terms.ts';
 import { ValidationError } from './settings.ts';
 import { bindingConstraint, evaluateInsertions, type InsertionOption, type Leg, type Loc, type Stop } from '#lib/domain/schedule.ts';
@@ -161,7 +162,8 @@ export function assumptionsFrom(s: Settings, o?: Partial<PricingAssumptions> | n
 		targetMarginBp: o?.targetMarginBp ?? s.targetMarginBp,
 		overheadPerHourCents: o?.overheadPerHourCents ?? s.overheadPerHourCents,
 		overheadPerVisitCents: o?.overheadPerVisitCents ?? s.overheadPerVisitCents,
-		paidWaiting: o?.paidWaiting ?? s.paidWaiting
+		paidWaiting: o?.paidWaiting ?? s.paidWaiting,
+		turnoverChargeBp: o?.turnoverChargeBp ?? (profileDataAt(s.businessId).turnoverChargeBp ?? 0)
 	};
 }
 

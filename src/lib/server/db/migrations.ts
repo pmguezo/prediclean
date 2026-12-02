@@ -840,6 +840,8 @@ CREATE TABLE receivable (
   billed_on TEXT,
   due_date TEXT NOT NULL,
   export_id TEXT,
+  -- 0: the amount follows what is earned (until billed); 1: amount fixed by an export or by hand
+  amount_fixed INTEGER NOT NULL DEFAULT 0,
   status TEXT NOT NULL DEFAULT 'open',
   note TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),

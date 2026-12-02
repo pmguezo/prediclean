@@ -127,6 +127,8 @@ export interface PlannedVisit {
 	startOverride: number | null;
 	visit: VisitRow | null;
 	isScenario: boolean;
+	/** who delivers this visit: the visit's own assignee, else the term's, else the contract's */
+	workerId: number | null;
 }
 
 /** Term segments of one contract: [from, to] per term, clipped to the contract dates. */
@@ -176,7 +178,8 @@ export function plannedVisits(businessId: number, from: ISODate, to: ISODate, sc
 					moved: o.moved,
 					startOverride: o.startOverride,
 					visit: v,
-					isScenario: c.scenario_id !== null
+					isScenario: c.scenario_id !== null,
+					workerId: v?.worker_id ?? seg.term.worker_id ?? c.worker_id ?? null
 				});
 			}
 		}
