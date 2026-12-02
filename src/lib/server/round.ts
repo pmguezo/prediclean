@@ -66,6 +66,8 @@ export interface VisitRow {
 	note: string | null;
 	earliest_start?: number | null;
 	worker_id?: number | null;
+	crew_id?: number | null;
+	issue?: string | null;
 	rates?: string | null;
 }
 
@@ -129,6 +131,8 @@ export interface PlannedVisit {
 	isScenario: boolean;
 	/** who delivers this visit: the visit's own assignee, else the term's, else the contract's */
 	workerId: number | null;
+	/** a crew delivering it (people travelling together), if any */
+	crewId: number | null;
 }
 
 /** Term segments of one contract: [from, to] per term, clipped to the contract dates. */
@@ -179,7 +183,8 @@ export function plannedVisits(businessId: number, from: ISODate, to: ISODate, sc
 					startOverride: o.startOverride,
 					visit: v,
 					isScenario: c.scenario_id !== null,
-					workerId: v?.worker_id ?? seg.term.worker_id ?? c.worker_id ?? null
+					workerId: v?.worker_id ?? seg.term.worker_id ?? c.worker_id ?? null,
+					crewId: v?.crew_id ?? (v?.worker_id ? null : (seg.term.crew_id ?? null))
 				});
 			}
 		}

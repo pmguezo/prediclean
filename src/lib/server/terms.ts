@@ -27,6 +27,9 @@ export interface TermFields {
 	other_cents: number;
 	/** who delivers it from this date (null = the contract's assignee) */
 	worker_id?: number | null;
+	/** a crew delivers it (people travelling together); takes precedence over worker_id */
+	crew_id?: number | null;
+	required_skill?: string | null;
 }
 
 export interface Term extends TermFields {
@@ -47,7 +50,7 @@ interface TermRow extends Omit<Term, 'recurrence'> {
 
 const TERM_COLS = [
 	'recurrence', 'anchor_date', 'duration_min', 'window_start', 'window_end', 'fixed_start', 'preferred_start', 'billing_mode',
-	'price_cents', 'price_status', 'proration', 'supplies_cents', 'parking_cents', 'other_cents', 'worker_id'
+	'price_cents', 'price_status', 'proration', 'supplies_cents', 'parking_cents', 'other_cents', 'worker_id', 'crew_id', 'required_skill'
 ] as const;
 
 function parse(r: TermRow): Term {
@@ -111,7 +114,9 @@ export function validateTerm(t: Partial<Omit<TermFields, 'price_status'>> & { pr
 		supplies_cents: supplies,
 		parking_cents: money(t.parking_cents, 'Parking'),
 		other_cents: money(t.other_cents, 'Autres frais'),
-		worker_id: t.worker_id === null || t.worker_id === undefined || (t.worker_id as unknown) === '' ? null : Math.round(Number(t.worker_id))
+		worker_id: t.worker_id === null || t.worker_id === undefined || (t.worker_id as unknown) === '' ? null : Math.round(Number(t.worker_id)),
+		crew_id: t.crew_id === null || t.crew_id === undefined || (t.crew_id as unknown) === '' ? null : Math.round(Number(t.crew_id)),
+		required_skill: t.required_skill ? String(t.required_skill).slice(0, 60) : null
 	};
 }
 
@@ -128,7 +133,7 @@ export function insertTerm(b: number, contractId: number, from: ISODate, f: Term
 		`INSERT INTO contract_term (business_id, contract_id, effective_from, ${TERM_COLS.join(', ')}, source, reason, provenance, quote_revision_id, created_by)
 		 VALUES (?, ?, ?, ${TERM_COLS.map(() => '?').join(', ')}, ?, ?, ?, ?, ?)`,
 		b, contractId, from, JSON.stringify(f.recurrence), f.anchor_date, f.duration_min, f.window_start, f.window_end, f.fixed_start, f.preferred_start,
-		f.billing_mode, f.price_cents, f.price_status, f.proration, f.supplies_cents, f.parking_cents, f.other_cents, f.worker_id ?? null,
+		f.billing_mode, f.price_cents, f.price_status, f.proration, f.supplies_cents, f.parking_cents, f.other_cents, f.worker_id ?? null, f.crew_id ?? null, f.required_skill ?? null,
 		meta.source, meta.reason ?? null, meta.provenance ?? null, meta.quoteRevisionId ?? null, meta.actor ?? null
 	).lastInsertRowid as number;
 }
@@ -227,7 +232,7 @@ export function changeTerms(b: number, contractId: number, changes: Partial<Omit
 		run(
 			`UPDATE contract_term SET ${TERM_COLS.map((k) => `${k} = ?`).join(', ')}, reason = ?, source = ? WHERE id = ?`,
 			JSON.stringify(f.recurrence), f.anchor_date, f.duration_min, f.window_start, f.window_end, f.fixed_start, f.preferred_start, f.billing_mode,
-			f.price_cents, f.price_status, f.proration, f.supplies_cents, f.parking_cents, f.other_cents, f.worker_id ?? null, o.reason ?? null, o.source ?? 'correction', existing.id
+			f.price_cents, f.price_status, f.proration, f.supplies_cents, f.parking_cents, f.other_cents, f.worker_id ?? null, f.crew_id ?? null, f.required_skill ?? null, o.reason ?? null, o.source ?? 'correction', existing.id
 		);
 		termId = existing.id!;
 	} else {

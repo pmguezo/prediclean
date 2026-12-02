@@ -901,5 +901,61 @@ CREATE TABLE period_snapshot (
 CREATE TRIGGER pv_worker_upd AFTER UPDATE ON worker BEGIN UPDATE business SET plan_version = plan_version + 1 WHERE id = NEW.business_id; END;
 CREATE TRIGGER pv_worker_ins AFTER INSERT ON worker BEGIN UPDATE business SET plan_version = plan_version + 1 WHERE id = NEW.business_id; END;
 `
+	},
+	{
+		id: 13,
+		name: 'v2 team: scoped memberships, crews and shared vehicles, crew assignment, subcontract offers, labour rules, visit issues',
+		sql: `
+ALTER TABLE membership ADD COLUMN worker_id INTEGER REFERENCES worker(id) ON DELETE SET NULL;
+ALTER TABLE membership ADD COLUMN revoked_at TEXT;
+ALTER TABLE membership ADD COLUMN created_at TEXT;
+UPDATE membership SET worker_id = (SELECT w.id FROM worker w WHERE w.business_id = membership.business_id AND w.is_owner = 1 ORDER BY w.id LIMIT 1) WHERE role = 'owner';
+
+-- A crew: people who travel together in one vehicle, with a driver and a meeting point.
+CREATE TABLE crew (
+  id INTEGER PRIMARY KEY,
+  business_id INTEGER NOT NULL REFERENCES business(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  vehicle_id INTEGER REFERENCES vehicle(id) ON DELETE SET NULL,
+  driver_worker_id INTEGER REFERENCES worker(id) ON DELETE SET NULL,
+  meeting_label TEXT,
+  meeting_lat REAL,
+  meeting_lng REAL,
+  active INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE crew_member (
+  crew_id INTEGER NOT NULL REFERENCES crew(id) ON DELETE CASCADE,
+  worker_id INTEGER NOT NULL REFERENCES worker(id) ON DELETE CASCADE,
+  PRIMARY KEY (crew_id, worker_id)
+);
+ALTER TABLE contract_term ADD COLUMN crew_id INTEGER REFERENCES crew(id) ON DELETE SET NULL;
+ALTER TABLE contract_term ADD COLUMN required_skill TEXT;
+ALTER TABLE visit ADD COLUMN crew_id INTEGER REFERENCES crew(id) ON DELETE SET NULL;
+ALTER TABLE visit ADD COLUMN issue TEXT;
+ALTER TABLE visit ADD COLUMN reported_by TEXT;
+
+-- Offers to subcontractors: a pending offer is provisional capacity, not an assignment.
+CREATE TABLE offer (
+  id INTEGER PRIMARY KEY,
+  business_id INTEGER NOT NULL REFERENCES business(id) ON DELETE CASCADE,
+  contract_id INTEGER NOT NULL REFERENCES contract(id) ON DELETE CASCADE,
+  date TEXT NOT NULL,
+  worker_id INTEGER NOT NULL REFERENCES worker(id) ON DELETE CASCADE,
+  price_cents INTEGER,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','accepted','declined','withdrawn','superseded')),
+  message TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  responded_at TEXT,
+  responded_by TEXT
+);
+CREATE INDEX offer_visit ON offer(contract_id, date);
+-- at most one accepted offer per visit, whatever the timing of concurrent acceptances
+CREATE UNIQUE INDEX offer_one_accepted ON offer(contract_id, date) WHERE status = 'accepted';
+
+ALTER TABLE settings ADD COLUMN labour_rules TEXT NOT NULL DEFAULT '{"dailyMax":false,"dailyRest":false,"partTimeMin":false}';
+
+CREATE TRIGGER pv_offer_upd AFTER UPDATE ON offer BEGIN UPDATE business SET plan_version = plan_version + 1 WHERE id = NEW.business_id; END;
+CREATE TRIGGER pv_crew_upd AFTER UPDATE ON crew BEGIN UPDATE business SET plan_version = plan_version + 1 WHERE id = NEW.business_id; END;
+`
 	}
 ];
