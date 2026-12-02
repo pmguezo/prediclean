@@ -64,9 +64,9 @@
 {/if}
 
 {#if !day.working && day.stops.length === 0}
-	<p class="panel">{day.offReason ?? 'Pas de travail prévu.'}</p>
+	<p class="panel">{day.offReason ?? 'Pas de travail prévu.'}{#if data.nextDay} Prochains passages : <a href="/app/aujourdhui?date={data.nextDay}">{formatDateFr(data.nextDay)}</a>.{/if}</p>
 {:else if day.stops.length === 0}
-	<p class="panel">Aucun passage prévu ce jour-là.</p>
+	<p class="panel">Aucun passage prévu ce jour-là.{#if data.nextDay} Prochains passages : <a href="/app/aujourdhui?date={data.nextDay}">{formatDateFr(data.nextDay)}</a>.{/if}</p>
 {:else}
 	<p class="summary">
 		{day.stops.length} passage(s) · départ {minutesToHHMM(day.depart)} · retour {minutesToHHMM(day.returnAt)} · {formatMinutes(day.travelMin)} de route · {formatKm(day.meters)}
