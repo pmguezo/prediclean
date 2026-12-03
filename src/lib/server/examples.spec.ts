@@ -42,3 +42,28 @@ describe('example workspaces come from the shared fixtures', () => {
 		expect(all(`SELECT id FROM business WHERE is_demo = 3`)).toHaveLength(1);
 	});
 });
+
+import { caseFor, REF_DATE, bestSlot, quoteOutcome } from '#lib/landing/cases.ts';
+import { econProfileAt } from './econ.ts';
+import { jobEconomics } from '#lib/domain/economics.ts';
+describe('landing cases and seeded workspaces give the same answer', () => {
+	beforeEach(() => {
+		freshDb();
+		run(`INSERT INTO "user" (id, name, email, emailVerified, createdAt, updatedAt) VALUES ('u1', 'T', 't@exemple.invalid', 1, datetime('now'), datetime('now'))`);
+	});
+	for (const p of PROFILE_IDS) {
+		it(`${p}: same economic profile, same job result`, () => {
+			const b = ensureExampleWorkspace('u1', p, '2026-12-03');
+			const server = econProfileAt(b, REF_DATE);
+			const c = caseFor(p);
+			for (const k of ['ownerTargetHourlyCents', 'turnoverChargeBp', 'vehiclePerKmCents', 'fixedPerOwnerHourCents', 'unbilledShareBp'] as const) expect([k, c.econ[k]]).toEqual([k, server[k]]);
+			expect(c.econ.turnoverParts).toEqual(server.turnoverParts);
+			const job = { revenueCents: 5500, ownerMinutes: 75, vehicleMeters: 4200, suppliesCents: 500 };
+			expect(jobEconomics(c.econ, job)).toEqual(jobEconomics({ ...server, reserveBp: c.econ.reserveBp, ownerCompInPayroll: c.econ.ownerCompInPayroll }, job));
+			const pr = c.prospects[0];
+			const slot = bestSlot(c, { loc: pr.loc, label: pr.name }, 60);
+			expect(slot).not.toBeNull();
+			expect(quoteOutcome(c, slot!, 60, 5500).floorCents).toBeGreaterThan(0);
+		});
+	}
+});
