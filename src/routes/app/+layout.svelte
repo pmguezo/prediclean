@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { goto, invalidateAll } from '$app/navigation';
-	import { wording } from '#lib/domain/profiles.ts';
+	import { wording, PROFILES } from '#lib/domain/profiles.ts';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
@@ -83,10 +83,21 @@
 		return href === '/app' ? p === '/app' : p === href || p.startsWith(href + '/');
 	}
 
-	async function setContext(mode: 'real' | 'demo' | 'team') {
+	const EXAMPLE_MODES: { mode: 'solo' | 'demo' | 'team'; profile: 'solo' | 'renfort' | 'equipe' }[] = [
+		{ mode: 'solo', profile: 'solo' },
+		{ mode: 'demo', profile: 'renfort' },
+		{ mode: 'team', profile: 'equipe' }
+	];
+	async function setContext(mode: 'real' | 'demo' | 'team' | 'solo') {
 		await fetch('/api/context', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mode }) });
 		moreOpen = false;
 		await goto('/app', { refreshAll: true });
+	}
+
+	async function resetExample() {
+		if (!confirm('Remettre cet exemple comme au départ ? Vos essais dans l’exemple seront effacés ; vos vraies données ne sont pas touchées.')) return;
+		await fetch('/api/context', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mode: 'reset' }) });
+		await goto('/app', { invalidateAll: true });
 	}
 
 	async function logout() {
@@ -117,15 +128,22 @@
 	<header class="top">
 		<a class="brand" href="/app">Prediclean</a>
 		{#if data.isDemo}
-			<span class="demo-flag" role="status">Exemple fictif : vos vraies données ne sont pas touchées</span>
+			<span class="demo-flag" role="status">Exemple fictif « {data.profileInfo.short} » : vos vraies données ne sont pas touchées</span>
 		{/if}
 		<div class="top-actions">
 			{#if data.isDemo}
+				<button class="btn small ghost" onclick={resetExample} title="Efface vos essais dans cet exemple et le remet comme au départ">Remettre à zéro</button>
 				<button class="btn small" onclick={() => setContext('real')}>Revenir à mes données</button>
 			{:else}
 				{#if data.role === 'owner'}
-					<button class="btn small ghost" onclick={() => setContext('demo')}>Essayer l'exemple</button>
-					<button class="btn small ghost" onclick={() => setContext('team')}>Exemple 20 personnes</button>
+					<details class="examples">
+						<summary class="btn small ghost">Voir un exemple</summary>
+						<ul role="list">
+							{#each EXAMPLE_MODES as e (e.mode)}
+								<li><button class="btn small ghost" title={PROFILES[e.profile].label} onclick={() => setContext(e.mode)}>{PROFILES[e.profile].short}{e.profile === data.profile ? ' (comme vous)' : ''}</button></li>
+							{/each}
+						</ul>
+					</details>
 				{/if}
 			{/if}
 			<button class="btn small ghost" onclick={logout}>Se déconnecter</button>
@@ -247,6 +265,35 @@
 		margin-left: auto;
 		display: flex;
 		gap: 0.25rem;
+		align-items: center;
+	}
+	.examples {
+		position: relative;
+	}
+	.examples summary {
+		list-style: none;
+		cursor: pointer;
+	}
+	.examples summary::-webkit-details-marker {
+		display: none;
+	}
+	.examples ul {
+		position: absolute;
+		right: 0;
+		top: calc(100% + 0.3rem);
+		z-index: 1200;
+		margin: 0;
+		padding: 0.3rem;
+		list-style: none;
+		background: var(--surface);
+		border: 1px solid var(--line);
+		border-radius: var(--radius-m);
+		box-shadow: var(--shadow-pop);
+		min-width: 12rem;
+	}
+	.examples li button {
+		width: 100%;
+		text-align: left;
 	}
 	.rail {
 		grid-area: rail;

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { page } from '$app/state';
+	const solo = $derived(page.data.profile === 'solo');
 	import { todayParis } from '#lib/domain/dates.ts';
 	import { untrack } from 'svelte';
 	import AddressInput, { type PickedAddress } from './AddressInput.svelte';
@@ -7,7 +9,8 @@
 	import { WEEKDAY_LABELS } from '#lib/domain/dates.ts';
 	import type { Settings, BreakRule } from '#lib/server/settings.ts';
 
-	let { settings, mode, onsaved }: { settings: Settings; mode: 'onboarding' | 'edit'; onsaved?: (s: Settings) => void } = $props();
+	// step: one onboarding step (journée only): money is asked in its own step, onboarding is not closed here
+	let { settings, mode, onsaved, step = false }: { settings: Settings; mode: 'onboarding' | 'edit'; onsaved?: (s: Settings) => void; step?: boolean } = $props();
 
 	// local editable copy (initial snapshot of the prop)
 	const init = untrack(() => structuredClone($state.snapshot(settings)) as Settings);
@@ -97,7 +100,8 @@
 			patch.regionLat = region.lat;
 			patch.regionLng = region.lng;
 		}
-		if (mode === 'onboarding') patch.onboarded = true;
+		if (step) for (const k of ['hourlyValueCents', 'targetMarginBp', 'defaultSuppliesCents', 'overheadPerHourCents', 'overheadPerVisitCents', 'paidWaiting']) delete patch[k];
+		if (mode === 'onboarding' && !step) patch.onboarded = true;
 		if (mode === 'edit') patch.identity = { ...identity, vatRateBp: Math.round(Number(identity.vatRateBp)), quoteValidityDays: Number(identity.quoteValidityDays) };
 		try {
 			const res = await fetch('/api/settings', {
@@ -168,6 +172,7 @@
 		</div>
 	</section>
 
+	{#if !step}
 	<section class="panel">
 		<h2>Ce que vaut votre temps</h2>
 		<MoneyInput id="hourly" label="Valeur d’une heure de votre travail" unit="€ HT / heure" bind:cents={hourly} />
@@ -176,6 +181,7 @@
 			coût : une heure passée en voiture est une heure que vous ne pouvez pas vendre ailleurs. Prediclean le compte toujours à part pour que vous le voyiez.
 		</p>
 	</section>
+	{/if}
 
 	<section class="panel">
 		<h2>Ce que coûte votre véhicule</h2>
@@ -198,17 +204,18 @@
 		<p class="total">Total : <strong class="num">{eur(perKm)} par km</strong></p>
 	</section>
 
+	{#if !step}
 	<section class="panel">
-		<h2>Votre marge et vos fournitures</h2>
+		<h2>{solo ? 'Votre réserve pour imprévus et vos fournitures' : 'Votre marge et vos fournitures'}</h2>
 		<div class="field">
-			<label for="margin">Marge cible sur le prix de vente</label>
+			<label for="margin">{solo ? 'Réserve pour imprévus, sur le prix de vente' : 'Marge cible sur le prix de vente'}</label>
 			<div class="unit-input"><input id="margin" type="number" min="0" max="99" step="0.5" bind:value={marginPct} aria-invalid={!!marginError} /><span class="unit">%</span></div>
 			{#if marginError}<span class="small" style="color:var(--danger)">{marginError}</span>{/if}
 		</div>
 		{#if !marginError}
 			<p class="explain">
-				Avec {fmtPct(margin)} de marge, sur 100 € facturés il vous reste {(margin * 100).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} € une fois tous vos coûts
-				payés (temps compris). Attention, ce n’est pas la même chose qu’ajouter {fmtPct(margin)} à vos coûts : pour obtenir cette marge, il faut majorer vos coûts de
+				Avec {fmtPct(margin)} {solo ? 'de réserve' : 'de marge'}, sur 100 € facturés il vous reste {(margin * 100).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} € une fois tous vos coûts
+				payés (temps compris). Attention, ce n’est pas la même chose qu’ajouter {fmtPct(margin)} à vos coûts : pour l’obtenir, il faut majorer vos coûts de
 				{fmtPct(markup)}. Le prix minimum se calcule donc ainsi : coût ÷ (1 − {fmtPct(margin)}).
 			</p>
 		{/if}
@@ -229,6 +236,7 @@
 		</div>
 		<AddressInput id="regionpick" label="Centrer la carte sur" bind:value={region} hint="Laissez vide pour garder le centre actuel ({init.regionName})." />
 	</details>
+	{/if}
 
 	{#if mode === 'edit'}
 		<section class="panel">
@@ -257,7 +265,7 @@
 		</section>
 		<section class="panel">
 			<h2>À partir de quand ?</h2>
-			<p class="small muted">Un changement de valeur horaire, de coût véhicule, de fournitures, de frais ou de marge s’applique à partir de cette date. Les jours passés et les passages déjà relevés gardent leurs chiffres.</p>
+			<p class="small muted">Un changement de valeur horaire, de coût véhicule, de fournitures, de frais ou {solo ? 'de réserve' : 'de marge'} s’applique à partir de cette date. Les jours passés et les passages déjà relevés gardent leurs chiffres.</p>
 			<div class="grid-2">
 				<div class="field"><label for="eff">Date d’effet des hypothèses économiques</label><input id="eff" type="date" bind:value={effectiveFrom} /></div>
 				<div class="field"><label for="eff-r">Motif {effectiveFrom < todayParis() ? '(obligatoire : date passée)' : '(facultatif)'}</label><input id="eff-r" type="text" bind:value={reason} /></div>
@@ -267,7 +275,7 @@
 	{#if error}<p class="notice danger" role="alert">{error}</p>{/if}
 	{#if saved && mode === 'edit'}<p class="notice ok" role="status">Réglages enregistrés. Les devis déjà acceptés gardent les hypothèses de leur date.</p>{/if}
 	<div class="actions">
-		<button class="btn primary" type="submit" disabled={saving}>{saving ? 'Enregistrement…' : mode === 'onboarding' ? 'Enregistrer et commencer' : 'Enregistrer les réglages'}</button>
+		<button class="btn primary" type="submit" disabled={saving}>{saving ? 'Enregistrement…' : step ? 'Enregistrer et continuer' : mode === 'onboarding' ? 'Enregistrer et commencer' : 'Enregistrer les réglages'}</button>
 	</div>
 </form>
 
