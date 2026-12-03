@@ -1,6 +1,6 @@
 # Prediclean v3 — handoff
 
-Live preview: https://prediclean.51-38-82-232.sslip.io. Milestones: A profiles, B net earnings, C onboarding and examples, D landing page. Migration notes and old/new figures: `docs/migration-v3.md`. Screenshots: `docs/v3/`.
+Live preview: https://prediclean.51-38-82-232.sslip.io. Merged and deployed on 3 December 2026: A #9, B #10, C #11, D #12; deployed revision `f5c0dad` (shown by `/api/health`). Backups before deploying: `prediclean-pre-v3-*` and `prediclean-pre-v3-A-*` in `~/backups/prediclean`, plus the automatic pre-deploy and pre-migration copies. Migration notes and old/new figures: `docs/migration-v3.md`. Screenshots: `docs/v3/`.
 
 ## The three profiles
 
@@ -63,6 +63,7 @@ A choice that would leave future visits with nobody is refused until it is confi
 **Checks run:**
 - `tests/e2e/v3-profiles.mjs` (16/16), `v3-net.mjs` (20/20) and `v3-onboarding.mjs` (11/11) run on the rehearsal server only. They confirm a profile, change the tax status or reset onboarding, so never run them against live.
 - `v3-landing.mjs` (35/35) is anonymous and runs on live too.
+- After deploying, on live: `v3-landing.mjs` 35/35, `v2-smoke.mjs` all pass (demo workspace only), `v2-team-pages.mjs` all pass. The tester's own workspace was not touched: its profile is still « proposé : Seul·e », waiting for the tester to confirm at next login.
 
 ## Net earnings: sourced values (all read on the official pages on 3 December 2026)
 
@@ -117,7 +118,7 @@ Same VPS, both versions built and served locally on HTTP. Pixel 5 emulation on s
 
 After the first screen, each showcase loads as it comes into view (2 to 5 KB gzip each, plus 8 KB for the shared engines and fixtures). Leaflet (43 KB gzip) and the map tiles load only when a map is about to be visible. Choosing a profile loads the first showcase straight away; switching profile downloads nothing. Space is reserved for every showcase, so nothing shifts when one mounts.
 
-Through the live HTTPS proxy, the v2 first screen measured 83 KB, FCP 1 316 ms and TTI 1 679 ms. The v3 figure on live is in the deployment section.
+Through the live HTTPS proxy, the same measurement gave 83 KB, FCP 1 316 ms and TTI 1 679 ms for v2 (3 runs, before deploying), and 83 KB, FCP 888 ms and TTI 1 266 ms for v3 (9 runs, after deploying).
 
 Design choices (considered and rejected):
 - Phone map: the map fills the frame and the text sits in a bottom sheet. A full-screen map with a floating button hid the steps; a stacked layout pushed the map below the fold.
