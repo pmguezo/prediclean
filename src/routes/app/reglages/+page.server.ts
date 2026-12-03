@@ -1,10 +1,12 @@
 import { all } from '#lib/server/db/index.ts';
 import { assumptionVersions } from '#lib/server/terms.ts';
+import { onboardingState } from '#lib/server/onboarding.ts';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ locals }) => {
 	const b = locals.businessId!;
 	return {
+		todo: onboardingState(b).todo,
 		log: all<{ changed_at: string; field: string; old_value: string; new_value: string }>(
 			`SELECT changed_at, field, old_value, new_value FROM assumption_log WHERE business_id = ? ORDER BY id DESC LIMIT 30`,
 			b

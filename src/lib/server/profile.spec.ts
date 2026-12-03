@@ -108,3 +108,24 @@ describe('profiles', () => {
 		expect(plan.needs.join(' ')).toMatch(/salariés/);
 	});
 });
+
+import { markStep, onboardingState } from './onboarding.ts';
+describe('onboarding', () => {
+	beforeEach(() => freshDb());
+	it('asks the profile first, then only what that profile needs; skipped steps stay « à compléter »', () => {
+		const b = newBusiness();
+		run(`UPDATE settings SET onboarded = 0 WHERE business_id = ?`, b);
+		expect(onboardingState(b).next).toBe('profil');
+		expect(() => markStep(b, 'profil', 'skip')).toThrow();
+		setInitialProfile(b, 'renfort', { source: 'onboarding' });
+		markStep(b, 'profil', 'done');
+		expect(onboardingState(b).steps.map((s) => s.id)).toEqual(['profil', 'journee', 'statut', 'objectif', 'renfort']);
+		markStep(b, 'journee', 'done');
+		markStep(b, 'statut', 'skip');
+		markStep(b, 'objectif', 'done');
+		const st = markStep(b, 'renfort', 'skip');
+		expect(st.onboarded).toBe(true);
+		expect(st.todo.map((t) => t.id)).toEqual(['statut', 'renfort']);
+		expect(markStep(b, 'statut', 'done').todo.map((t) => t.id)).toEqual(['renfort']);
+	});
+});

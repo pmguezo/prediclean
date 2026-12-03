@@ -108,7 +108,7 @@ export function portfolio(b: number, from?: ISODate, to?: ISODate) {
 			messages.push(`Sous votre objectif de ${((-m.gapToTargetCents) / 100).toFixed(2).replace('.', ',')} € sur la période (part répartie de la route).`);
 		} else if (m.gapToTargetCents < (m.expectedEndCents * 5) / 100) {
 			flags.push('thin');
-			messages.push('Marge mince : moins de 5 % du chiffre d’affaires au-dessus de votre objectif.');
+			messages.push('Peu au-dessus de votre objectif : moins de 5 % du chiffre d’affaires.');
 		}
 		const act = actuals.get(cid) ?? [];
 		const c = meta.get(cid);

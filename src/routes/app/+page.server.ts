@@ -1,6 +1,7 @@
 import { todayParis, addDays } from '#lib/domain/dates.ts';
 import { scheduleDay } from '#lib/server/round.ts';
 import { all, one } from '#lib/server/db/index.ts';
+import { onboardingState } from '#lib/server/onboarding.ts';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ locals }) => {
@@ -32,5 +33,6 @@ export const load: PageServerLoad = ({ locals }) => {
 		`SELECT id, title, status, updated_at FROM prospect WHERE business_id = ? AND status NOT IN ('ecarte','client','refus') ORDER BY updated_at DESC LIMIT 5`,
 		b
 	);
-	return { days, counts, prospects, today };
+	return {
+		todo: locals.role === 'owner' && !locals.isDemo ? onboardingState(b).todo : [], days, counts, prospects, today };
 };

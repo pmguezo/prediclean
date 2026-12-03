@@ -54,13 +54,14 @@ export const handle: Handle = async ({ event, resolve }) => {
 			const real = businesses.find((b) => !b.is_demo);
 			const demo = businesses.find((b) => b.is_demo === 1);
 			const teamDemo = businesses.find((b) => b.is_demo === 2);
+			const soloDemo = businesses.find((b) => b.is_demo === 3);
 			event.locals.realBusinessId = real?.id ?? businesses.find((b) => b.role !== 'owner')?.id ?? null;
 			event.locals.demoBusinessId = demo?.id ?? null;
 			const ctx = event.cookies.get('prediclean_ctx');
-			const wantDemo = (ctx === 'demo' && !!demo) || (ctx === 'team' && !!teamDemo);
+			const wantDemo = (ctx === 'demo' && !!demo) || (ctx === 'team' && !!teamDemo) || (ctx === 'solo' && !!soloDemo);
 			// team members (non-owners) always work in the workspace that invited them
 			const invited = businesses.find((b) => b.role !== 'owner');
-			const cur = invited ?? (ctx === 'team' && teamDemo ? teamDemo : wantDemo ? demo! : real);
+			const cur = invited ?? (ctx === 'team' && teamDemo ? teamDemo : ctx === 'solo' && soloDemo ? soloDemo : wantDemo ? demo! : real);
 			event.locals.businessId = cur?.id ?? null;
 			event.locals.isDemo = invited ? false : wantDemo;
 			event.locals.role = cur?.role ?? 'owner';

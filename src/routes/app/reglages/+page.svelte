@@ -13,10 +13,10 @@
 	let offLabel = $state('Congés');
 	let newItem = $state({ name: '', unit: 'unité', price: null as number | null });
 
-	const FIELD_LABELS: Record<string, string> = {
+	const FIELD_LABELS: Record<string, string> = $derived({
 		hourlyValueCents: 'Valeur de l’heure',
 		vehicleComponents: 'Coût véhicule',
-		targetMarginBp: 'Marge cible',
+		targetMarginBp: data.profile === 'solo' ? 'Réserve pour imprévus' : 'Marge cible',
 		defaultSuppliesCents: 'Fournitures par défaut',
 		base: 'Adresse de départ',
 		end: 'Adresse de fin',
@@ -30,7 +30,7 @@
 		paidWaiting: 'Attente payée',
 		onboarded: 'Premier réglage',
 		regionName: 'Zone de la carte'
-	};
+	});
 
 	async function addOff(e: SubmitEvent) {
 		e.preventDefault();
@@ -72,6 +72,7 @@
 		{#if data.hiddenModules.length}Masqué pour ce profil : {data.hiddenModules.join(' ; ')}.{:else}Tous les modules sont affichés.{/if}
 		<a href="/app/profil">Changer de profil</a>
 	</p>
+	{#if data.todo.length}<p class="small">À compléter : {#each data.todo as t, i (t.id)}{i ? ' · ' : ''}<a href="/app/bienvenue?etape={t.id}">{t.label}</a>{/each}</p>{/if}
 </section>
 <p class="muted">Ces hypothèses servent aux nouveaux calculs. Un devis accepté garde une copie des hypothèses du jour où vous l’avez accepté.</p>
 

@@ -167,7 +167,7 @@
 			<MoneyInput id="tx-oth" label="Autres (téléphone, compte bancaire, comptable…)" unit="€ / an" bind:cents={t.otherFixedAnnualCents} />
 		</div>
 
-		<MoneyInput id="tx-goal" label="Ce que vous voulez qu’il vous reste, par heure travaillée" unit="€ net / h" bind:cents={t.netHourlyGoalCents} allowEmpty hint="Après cotisations, impôt et frais, en comptant trajets et temps non facturé. Sert au prix minimum de vos devis." />
+		{#if !compact}<MoneyInput id="tx-goal" label="Ce que vous voulez qu’il vous reste, par heure travaillée" unit="€ net / h" bind:cents={t.netHourlyGoalCents} allowEmpty hint="Après cotisations, impôt et frais, en comptant trajets et temps non facturé. Sert au prix minimum de vos devis." />{/if}
 
 		{#if t.regime === 'micro' && !compact}
 			<details>
@@ -194,7 +194,7 @@
 
 		{#if err}<p class="notice danger" role="alert">{err}</p>{/if}
 		{#if msg}<p class="notice ok" role="status">{msg}</p>{/if}
-		<p class="row"><button class="btn primary" type="submit" disabled={busy}>Enregistrer</button></p>
+		<p class="row"><button class="btn primary" type="submit" disabled={busy}>{compact ? 'Enregistrer et continuer' : 'Enregistrer'}</button></p>
 		<p class="small muted">Estimations de gestion, pas une déclaration fiscale ni une comptabilité.</p>
 
 		{#if !compact}

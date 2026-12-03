@@ -94,7 +94,7 @@
 		{ key: 'suppliesCents', label: 'Fournitures', kind: 'eur', cost: true },
 		{ key: 'otherCents', label: 'Parking et autres frais', kind: 'eur', cost: true },
 		{ key: 'overheadCents', label: 'Frais généraux répartis', kind: 'eur', cost: true },
-		{ key: 'marginCents', label: 'Marge restante', kind: 'eur' },
+		{ key: 'marginCents', label: page.data.profile === 'solo' ? 'Reste au-delà de la valeur de votre temps' : 'Marge restante', kind: 'eur' },
 		{ key: 'meters', label: 'Kilomètres', kind: 'km' },
 		{ key: 'hours', label: 'Heures (route + sur place)', kind: 'h' }
 	];
@@ -260,7 +260,7 @@
 			</p>
 		{/if}
 		<p class="small muted">
-			Marge restante = chiffre d’affaires − temps valorisé − véhicule − fournitures − frais. Le temps valorisé est un coût économique (la valeur de votre heure), pas une dépense.
+			{page.data.profile === 'solo' ? 'Reste au-delà de la valeur de votre temps' : 'Marge restante'} = chiffre d’affaires − temps valorisé − véhicule − fournitures − frais. Le temps valorisé est un coût économique (la valeur de votre heure), pas une dépense.
 			Un forfait mensuel suit la règle de son contrat (forfait plein ou prorata) ; le montant du mois se répartit à parts égales sur ses passages.
 		</p>
 	</div>

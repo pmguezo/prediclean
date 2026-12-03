@@ -11,6 +11,13 @@
 
 <h1>Bonjour {data.user.name}</h1>
 
+{#if data.todo.length}
+	<section class="panel todo" aria-labelledby="h-todo">
+		<h2 id="h-todo">À compléter</h2>
+		<ul>{#each data.todo as t (t.id)}<li><a href="/app/bienvenue?etape={t.id}">{t.label}</a></li>{/each}</ul>
+	</section>
+{/if}
+
 <div class="actions">
 	<a class="action" href="/app/carte">
 		<strong>Trouver un chantier</strong>
