@@ -3,6 +3,10 @@
 	import MoneyInput from '#lib/components/MoneyInput.svelte';
 	import { formatEur } from '#lib/domain/money.ts';
 	import { todayParis } from '#lib/domain/dates.ts';
+	import { page } from '$app/state';
+	import TaxSetupForm from '#lib/components/TaxSetupForm.svelte';
+
+	const profile = $derived(page.data.profile ?? 'solo');
 
 	type Ref = { value: { bicServicesBp: number; bicServicesWithVflBp: number }; source: string; checked: string; note?: string };
 	let refs = $state.raw<null | { micro: Ref }>(null);
@@ -24,6 +28,9 @@
 	let err = $state('');
 	let msg = $state('');
 	let current = $state.raw<null | Record<string, unknown>>(null);
+	// when the tax status is filled in, the turnover rate and the fixed costs come from it
+	const fromTax = $derived(!!(current as { tax?: { regime?: string } } | null)?.tax);
+	const microTax = $derived((current as { tax?: { regime?: string } } | null)?.tax?.regime === 'micro');
 
 	async function load() {
 		const r = await fetch('/api/pilotage/profile');
@@ -82,10 +89,15 @@
 	}
 </script>
 
-<svelte:head><title>Mon profil économique · Prediclean</title></svelte:head>
+<svelte:head><title>{profile === 'solo' ? 'Mon statut et mes objectifs' : 'Mon profil économique'} · Prediclean</title></svelte:head>
 
-<h1>Mon profil économique</h1>
+<h1>{profile === 'solo' ? 'Mon statut et mes objectifs' : 'Mon profil économique'}</h1>
 <p class="muted lead">Quelques questions pour que vos prix et votre pilotage paient vraiment votre temps, sans rien compter deux fois. Ce sont des hypothèses de gestion, datées et modifiables.</p>
+
+<section class="panel">
+	<h2>{profile === 'equipe' ? 'Forme de l’entreprise et rémunération du dirigeant' : 'Mon statut, mes cotisations et mon impôt'}</h2>
+	<TaxSetupForm {profile} onsaved={load} />
+</section>
 
 <form onsubmit={save}>
 	<section class="panel">
@@ -95,7 +107,7 @@
 			<label><input type="radio" bind:group={mode} value="monthly" /> Je pars de ce que je veux gagner par mois</label>
 		</fieldset>
 		{#if mode === 'hourly'}
-			<MoneyInput id="h" label="Valeur d’une heure de votre temps" unit="€ / h" bind:cents={hourly} hint="Ce que vous voulez gagner par heure travaillée facturable, avant charges sur le chiffre d’affaires." />
+			<MoneyInput id="h" label="Valeur d’une heure facturable de votre temps" unit="€ / h" bind:cents={hourly} hint={fromTax ? 'Calculée depuis votre objectif net par heure travaillée (ci-dessus) quand vous l’avez indiqué.' : 'Ce que vous voulez gagner par heure travaillée facturable, avant charges sur le chiffre d’affaires.'} />
 		{:else}
 			<MoneyInput id="mt" label="Ce que vous voulez gagner par mois" unit="€ / mois" bind:cents={monthly} hint="Votre rémunération, avant charges sur le chiffre d’affaires (comptées à part)." />
 		{/if}
@@ -115,6 +127,12 @@
 	<section class="panel">
 		<h2>Vos charges et frais fixes</h2>
 		<div class="grid-2">
+			{#if microTax}
+			<div class="field">
+				<span class="lbl">Charges proportionnelles au chiffre d’affaires</span>
+				<p><strong>{(chargePct).toLocaleString('fr-FR')} %</strong> <span class="small muted">calculées depuis votre statut (cotisations, CFP, taxe de chambre, impôt)</span></p>
+			</div>
+			{:else}
 			<div class="field">
 				<label for="c">Charges proportionnelles au chiffre d’affaires</label>
 				<div class="unit-input"><input id="c" type="number" min="0" max="89" step="0.1" bind:value={chargePct} /><span class="unit">% du CA HT</span></div>
@@ -125,15 +143,20 @@
 					</span>
 				{/if}
 			</div>
-			<MoneyInput id="fa" label="Frais fixes par an" unit="€ / an" bind:cents={fixedAnnual} hint="Assurance, téléphone, comptabilité, CFE, logiciel… Hors véhicule (compté au km)." />
+			{/if}
+			{#if fromTax}
+				<div class="field"><span class="lbl">Frais fixes par an</span><p><strong>{formatEur(fixedAnnual ?? 0)}</strong> <span class="small muted">CFE, assurance et autres, saisis avec votre statut</span></p></div>
+			{:else}
+				<MoneyInput id="fa" label="Frais fixes par an" unit="€ / an" bind:cents={fixedAnnual} hint="Assurance, téléphone, comptabilité, CFE, logiciel… Hors véhicule (compté au km)." />
+			{/if}
 		</div>
 		{#if preview}<p class="small">Frais fixes répartis : <strong>{formatEur(preview.overheadPerHourCents)}</strong> par heure facturable (frais ÷ heures facturables : ils ne sont comptés qu’une fois).</p>{/if}
-		<label class="check"><input type="checkbox" bind:checked={inPayroll} /> Je suis salarié(e) de ma société : ma rémunération est déjà dans le coût de la masse salariale (elle ne sera pas déduite une seconde fois).</label>
+		{#if profile !== 'solo'}<label class="check"><input type="checkbox" bind:checked={inPayroll} /> Je suis salarié(e) de ma société : ma rémunération est déjà dans le coût de la masse salariale (elle ne sera pas déduite une seconde fois).</label>{/if}
 		<div class="field narrow"><label for="d">Délai de paiement habituel de vos clients</label><div class="unit-input"><input id="d" type="number" min="0" max="180" bind:value={delay} /><span class="unit">jours après fin de mois</span></div></div>
 	</section>
 
 	<details class="panel" bind:open={advanced}>
-		<summary>Avancé : réserve commerciale</summary>
+		<summary>Avancé : {profile === 'solo' ? 'réserve pour imprévus' : 'réserve commerciale'}</summary>
 		<div class="field narrow"><label for="r">Réserve visée sur le prix de vente</label><div class="unit-input"><input id="r" type="number" min="0" max="80" step="0.5" bind:value={reservePct} /><span class="unit">% du prix HT</span></div></div>
 		<p class="small muted">Le prix cible devient coût ÷ (1 − charges − réserve), arrondi au centime supérieur. Avec les hypothèses d’origine (24 €/h, 0 % de charges, 20 % de réserve), l’exemple à 40 € de coût donne toujours 50 € HT.</p>
 	</details>
@@ -180,5 +203,8 @@
 	}
 	.narrow {
 		max-width: 22rem;
+	}
+	.lbl {
+		font-weight: 700;
 	}
 </style>

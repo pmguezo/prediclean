@@ -163,6 +163,7 @@ export function portfolio(b: number, from?: ISODate, to?: ISODate) {
 	const sumAllocTravel = lines.reduce((t, x) => t + x.allocated.travelMin, 0);
 	const sumIncrTravel = lines.reduce((t, x) => t + x.incremental.travelMin, 0);
 	return {
+		unbilledShareBp: prof.unbilledShareBp ?? 0,
 		from: lo,
 		to: hi,
 		total,

@@ -5,7 +5,8 @@
 	import { formatEur, formatEurShort, formatKm, formatMinutes, formatSignedMinutes, formatPct } from '#lib/domain/money.ts';
 	import { formatDateFr, minutesToHHMM, partOfDay, WEEKDAY_LABELS } from '#lib/domain/dates.ts';
 	import { occurrencesPerYear } from '#lib/domain/recurrence.ts';
-	import { jobEconomics, threePrices, EconError } from '#lib/domain/economics.ts';
+	import { jobEconomics, threePrices, netFloorPrice, ownerVsSubcontract, EconError } from '#lib/domain/economics.ts';
+	import { page } from '$app/state';
 	import type { OptionView, SimResult, LegView, RecurringCheck } from '#lib/server/simulate.ts';
 
 	let {
@@ -27,6 +28,24 @@
 		onapplied: (r: { contractId: number | null; quoteId: number; scenarioId?: number | null; mode: string }) => void;
 		existingQuote?: { id: number; ref: string | null; rev: number; status: string } | null;
 	} = $props();
+
+	// the business profile changes the words and the money view, never the engine
+	const profile = $derived((page.data.profile as 'solo' | 'renfort' | 'equipe' | undefined) ?? 'solo');
+	const solo = $derived(profile === 'solo');
+	const reserveWord = $derived(solo ? 'Réserve pour imprévus' : 'Marge visée');
+	type Person = { id: number; name: string; kind: string; hourly_cost_cents: number | null; visit_rate_cents: number | null; coordination_min: number; active: number; occasional?: number };
+	let people = $state.raw<Person[]>([]);
+	let partnerId = $state<number | null>(null);
+	$effect(() => {
+		if (profile === 'solo') return;
+		fetch('/api/team')
+			.then((r) => (r.ok ? r.json() : null))
+			.then((j) => {
+				if (!j) return;
+				people = (j.people as Person[]).filter((p) => p.active && p.kind !== 'owner');
+				partnerId = people.find((p) => p.kind === 'subcontractor' && p.visit_rate_cents)?.id ?? null;
+			});
+	});
 
 	// editable assumptions — start from the simulation's values
 	const a0 = untrack(() => sim.assumptions);
@@ -228,7 +247,7 @@
 				: option.deltaTravelMin < -0.5
 					? `Cela raccourcit même ma route de ${Math.round(-option.deltaTravelMin)} minutes.`
 					: 'Cela ne rallonge pas ma route.';
-		return `Je peux venir ${when}. ${travel} Avec ma valeur horaire, mes fournitures et la marge que je vise, mon minimum est de ${formatEurShort(floorInUnit ?? result.r.floorCents)} ${unitLabel}.`;
+		return `Je peux venir ${when}. ${travel} Avec ma valeur horaire, mes fournitures ${solo ? 'et une réserve pour les imprévus' : 'et la marge que je vise'}, mon minimum est de ${formatEurShort(floorInUnit ?? result.r.floorCents)} ${unitLabel}.`;
 	});
 
 	function legLine(l: LegView) {
@@ -310,7 +329,9 @@
 				reserveBp: Math.round(Number(marginPct) * 100),
 				vehiclePerKmCents: Number.isFinite(perKm) ? perKm : 0,
 				fixedPerOwnerHourCents: ohHour ?? 0,
-				fixedPerVisitCents: ohVisit ?? 0
+				fixedPerVisitCents: ohVisit ?? 0,
+				turnoverParts: (sim.assumptions as { turnoverParts?: { key: string; label: string; bp: number; detail?: string }[] }).turnoverParts,
+				unbilledShareBp: (sim.assumptions as { unbillableShareBp?: number }).unbillableShareBp ?? 0
 			};
 			const job = {
 				revenueCents: null,
@@ -324,7 +345,26 @@
 			const standalone = st ? threePrices(prof, { ...job, ownerMinutes: st.minutes + option.onSiteMin, vehicleMeters: st.meters }) : null;
 			const perVisitPrice = check && !('error' in check) ? check.revenuePerVisitCents : null;
 			const at = perVisitPrice !== null ? jobEconomics(prof, { ...job, revenueCents: perVisitPrice }) : null;
-			return { ok: true as const, tp, at, prof, standalone, st };
+			// net view: goal per hour actually worked (entered, or the hourly value brought back to worked hours)
+			const goal = (sim.assumptions as { netHourlyGoalCents?: number | null }).netHourlyGoalCents ?? Math.round((hourly ?? 0) * (1 - (prof.unbilledShareBp ?? 0) / 10000));
+			const netFloor = netFloorPrice(prof, job, goal);
+			const perMonth = frequency === 'once' ? 1 : visitsPerMonth;
+			// renfort: do it myself or hand it over (same engine as Scénarios)
+			const partner = people.find((p) => p.id === partnerId) ?? null;
+			const handOver =
+				partner && perVisitPrice !== null
+					? ownerVsSubcontract(prof, {
+							revenueCents: perVisitPrice,
+							own: { ownerMinutes: job.ownerMinutes, directCents: Math.round((prof.vehiclePerKmCents * job.vehicleMeters) / 1000) + job.suppliesCents + job.otherCents },
+							sub: { priceCents: partner.visit_rate_cents ?? 0, coordinationMinutes: partner.coordination_min ?? 10 },
+							fixedShareCents: 0
+						})
+					: null;
+			// equipe: crew time at the average loaded payroll cost
+			const staff = people.filter((p) => p.kind === 'employee' && p.hourly_cost_cents);
+			const avgCost = staff.length ? Math.round(staff.reduce((t, p) => t + (p.hourly_cost_cents ?? 0), 0) / staff.length) : null;
+			const crew = avgCost !== null ? jobEconomics({ ...prof, ownerCompInPayroll: true }, { ...job, revenueCents: perVisitPrice, ownerMinutes: 0, employees: [{ minutes: job.ownerMinutes, hourlyCostCents: avgCost }] }) : null;
+			return { ok: true as const, tp, at, prof, standalone, st, goal, netFloor, perMonth, partner, handOver, avgCost, crew };
 		} catch (e) {
 			return { ok: false as const, message: e instanceof EconError ? e.message : 'Hypothèses incohérentes' };
 		}
@@ -596,7 +636,7 @@
 					<tr><td>{l.label}<br /><span class="small muted">{l.detail}</span></td><td class="r num">{formatEur(l.cents)}</td></tr>
 				{/each}
 				<tr class="total"><td>Coût inclus</td><td class="r num">{formatEur(result.r.totalCostCents)}</td></tr>
-				<tr><td>Marge visée : {formatPct(result.r.marginBp / 10000)} du prix<br /><span class="small muted">coût ÷ (1 − {formatPct(result.r.marginBp / 10000)}), arrondi au centime supérieur</span></td><td class="r num">{formatEur(result.r.floorCents - result.r.totalCostCents)}</td></tr>
+				<tr><td>{reserveWord} : {formatPct(result.r.marginBp / 10000)} du prix<br /><span class="small muted">coût ÷ (1 − {formatPct(result.r.marginBp / 10000)}), arrondi au centime supérieur</span></td><td class="r num">{formatEur(result.r.floorCents - result.r.totalCostCents)}</td></tr>
 				<tr class="total"><td>Prix minimum par passage</td><td class="r num">{formatEur(result.r.floorCents)}</td></tr>
 			</tbody>
 		</table>
@@ -615,7 +655,7 @@
 				<div class="unit-input"><input id="q-km" type="text" inputmode="decimal" bind:value={perKmText} /><span class="unit">€ / km</span></div>
 			</div>
 			<div class="field">
-				<label for="q-margin">Marge cible</label>
+				<label for="q-margin">{solo ? 'Réserve pour imprévus' : 'Marge cible'}</label>
 				<div class="unit-input"><input id="q-margin" type="number" min="0" max="99" step="0.5" bind:value={marginPct} /><span class="unit">%</span></div>
 			</div>
 			<MoneyInput id="q-sup" label="Fournitures par passage" unit="€ HT" bind:cents={supplies} />
@@ -658,10 +698,80 @@
 		<strong>Prestation :</strong>
 		{#if scope}{scope.tasks} tâche(s) par passage{scope.periodic ? `, ${scope.periodic} périodique(s)` : ''} ; durée estimée {scope.low}–{scope.high} min, simulée à {option.onSiteMin} min{option.onSiteMin < scope.low || option.onSiteMin > scope.high ? ' (hors estimation : vérifiez)' : ''}.
 		{:else}pas encore de cahier des charges pour ce site{#if target.siteId} : <a href="/app/sites/{target.siteId}">le décrire</a>{/if}.{/if}
-		<strong>Réalisé par :</strong> vous.
+		<strong>Réalisé par :</strong> {profile === 'equipe' ? 'votre équipe' : 'vous'}.
 	</div>
 
-	<h3>Trois prix pour décider</h3>
+	{#if econ.ok && solo}
+		<div class="net" aria-live="polite">
+			<h3>Ce que ce chantier vous laisse</h3>
+			{#if econ.at}
+				<p class="netline">
+					Ce chantier vous laisse <strong class="num">{formatEur(Math.round((econ.at.forOwnerTimeCents ?? 0) * econ.perMonth))} net par mois</strong>, soit
+					<strong class="num">{econ.at.perWorkedHourCents === null ? '–' : formatEur(econ.at.perWorkedHourCents)} par heure travaillée</strong>, après cotisations et impôt.
+				</p>
+				<details>
+					<summary class="small">Le détail, par passage</summary>
+					<table class="data small">
+						<tbody>
+							{#each econ.at.lines.filter((l) => l.kind !== 'owner') as l (l.key)}
+								<tr><td>{l.label}{#if l.detail}<br /><span class="muted">{l.detail}</span>{/if}</td><td class="r num">{l.kind === 'revenue' ? '' : '− '}{formatEur(l.cents)}</td></tr>
+							{/each}
+							<tr class="total"><td>Ce qui vous reste</td><td class="r num">{formatEur(econ.at.forOwnerTimeCents ?? 0)}</td></tr>
+							<tr><td>Heures travaillées (trajet, sur place et part de temps non facturé)</td><td class="r num">{formatMinutes(Math.round(econ.at.workedMinutes))}</td></tr>
+						</tbody>
+					</table>
+				</details>
+			{:else}
+				<p class="small">Saisissez votre prix ci-dessous : vous verrez ce qu’il vous laisse net, par mois et par heure travaillée.</p>
+			{/if}
+			<p class="netline">
+				Pour qu’il vous reste <strong>{formatEur(econ.goal)} net de l’heure</strong>, il faut annoncer au moins <strong class="num">{formatEur(econ.netFloor)} HT</strong> par passage.
+			</p>
+			{#if !econ.prof.turnoverParts?.length}<p class="small notice warn">Votre statut fiscal n’est pas renseigné : impôt et cotisations détaillés ne sont pas comptés. <a href="/app/pilotage/hypotheses">Le renseigner</a></p>{/if}
+			<p class="small muted">Estimation de gestion, pas un calcul fiscal.</p>
+		</div>
+	{/if}
+	{#if econ.ok && profile === 'renfort'}
+		<div class="net" aria-live="polite">
+			<h3>Le faire moi-même ou le confier</h3>
+			{#if people.some((p) => p.kind === 'subcontractor')}
+				<div class="field">
+					<label for="q-partner">Partenaire</label>
+					<select id="q-partner" bind:value={partnerId}>
+						{#each people.filter((p) => p.kind === 'subcontractor') as p (p.id)}<option value={p.id}>{p.name}{p.visit_rate_cents ? ` · ${formatEur(p.visit_rate_cents)} / passage` : ' · prix non renseigné'}</option>{/each}
+					</select>
+				</div>
+				{#if econ.handOver && econ.partner}
+					<div class="two">
+						<div><span class="lbl">Je le fais</span><strong class="num">{formatEur(econ.handOver.perVisit.own.forOwnerTime)}</strong><span class="small">par passage pour {formatMinutes(econ.handOver.perVisit.releasedMinutes + (econ.partner.coordination_min ?? 10))} de votre temps</span></div>
+						<div><span class="lbl">Je le confie à {econ.partner.name}</span><strong class="num">{formatEur(econ.handOver.perVisit.sub.forOwnerTime)}</strong><span class="small">par passage, {formatMinutes(econ.partner.coordination_min ?? 10)} de coordination ; vous libérez {formatMinutes(econ.handOver.perVisit.releasedMinutes)}</span></div>
+					</div>
+					<p class="small">Au-dessus de {formatEur(econ.handOver.switchingPriceCents)} par passage payé au partenaire, le faire vous-même rapporte plus (à valeur de votre temps égale).</p>
+					<p class="small muted">En micro-entreprise, vos cotisations portent sur les {formatEur(econ.at?.revenueCents ?? 0)} facturés, y compris la part reversée au partenaire.</p>
+				{:else}
+					<p class="small">Saisissez votre prix ci-dessous pour comparer.</p>
+				{/if}
+			{:else}
+				<p class="small">Ajoutez un partenaire dans <a href="/app/equipe">Partenaires et renforts</a> pour comparer.</p>
+			{/if}
+		</div>
+	{/if}
+	{#if econ.ok && profile === 'equipe'}
+		<div class="net" aria-live="polite">
+			<h3>Temps d’équipe et masse salariale</h3>
+			{#if econ.avgCost !== null}
+				<p>
+					{formatMinutes(Math.round(Math.max(0, option.deltaTravelMin) + option.onSiteMin))} de travail par passage au coût chargé moyen de {formatEur(econ.avgCost)} / h, soit
+					<strong>{formatEur(econ.crew?.labourFullCents ?? 0)}</strong> de masse salariale.
+					{#if econ.crew && econ.at}Marge du passage au prix proposé : <strong>{formatEur(econ.crew.forOwnerTimeCents ?? 0)}</strong>.{/if}
+				</p>
+			{:else}
+				<p class="small">Renseignez le coût horaire chargé de vos salariés dans <a href="/app/equipe">Équipe</a>.</p>
+			{/if}
+		</div>
+	{/if}
+
+	<h3>{solo ? 'Trois prix repères' : 'Trois prix pour décider'}</h3>
 	{#if econ.ok}
 		<div class="three">
 			<div class="p">
@@ -764,7 +874,7 @@
 			<span>
 				Il vous reste {formatEur(check.contributionCents)} par passage une fois le coût inclus payé{#if check.contributionPerHourCents !== null}, soit
 					{formatEur(check.contributionPerHourCents)} par heure engagée en plus{/if}.
-				{#if check.marginAtPrice !== null}Marge réelle : {formatPct(check.marginAtPrice)}.{/if}
+				{#if check.marginAtPrice !== null && !solo}Marge réelle : {formatPct(check.marginAtPrice)}.{/if}
 			</span>
 		</div>
 	{/if}
@@ -1021,6 +1131,35 @@
 		flex-wrap: wrap;
 		gap: 0.6rem;
 		align-items: center;
+	}
+	.net {
+		border: 1px solid var(--eau);
+		background: var(--eau-soft);
+		border-radius: var(--radius-m);
+		padding: 0.6rem 0.9rem;
+		margin: 0.8rem 0;
+	}
+	.net h3 {
+		margin-top: 0.2rem;
+	}
+	.netline {
+		font-size: var(--step-1);
+	}
+	.two {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+		gap: 0.6rem;
+	}
+	.two > div {
+		display: grid;
+		gap: 0.15rem;
+		background: var(--surface);
+		border-radius: var(--radius-s);
+		padding: 0.5rem 0.7rem;
+	}
+	.two .lbl {
+		font-weight: 700;
+		color: var(--ink-2);
 	}
 	.three {
 		display: grid;

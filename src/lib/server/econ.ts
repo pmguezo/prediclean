@@ -3,7 +3,7 @@
 import { getSettings, updateSettings, economicSnapshot } from './settings.ts';
 import { assumptionResolver, recordAssumptions, type EconomicAssumptions } from './terms.ts';
 import { ValidationError } from './errors.ts';
-import { fixedPerHour, type EconProfile } from '#lib/domain/economics.ts';
+import { DEFAULT_TAX_SETUP, fixedPerHour, microRatesAt, type EconProfile, type TaxSetup, type TurnoverPart } from '#lib/domain/economics.ts';
 import { MICRO_SOCIAL_RATES } from '#lib/domain/legal.ts';
 import { todayParis, type ISODate } from '#lib/domain/dates.ts';
 
@@ -30,6 +30,11 @@ export interface ProfileData {
 	/** cash timing defaults */
 	paymentDelayDays: number;
 	chargesPaidMonthly: boolean;
+	/** v3: tax status (micro calculation or company estimate); null = v2 single turnover rate */
+	tax?: TaxSetup | null;
+	/** v3: named parts of the turnover rate, computed for the date from `tax` */
+	turnoverParts?: TurnoverPart[];
+	taxNotes?: string[];
 }
 
 export const PROFILE_DEFAULTS: Omit<ProfileData, 'hourlyValueCents' | 'targetMarginBp' | 'overheadPerHourCents' | 'overheadPerVisitCents'> = {
@@ -49,7 +54,18 @@ export const PROFILE_DEFAULTS: Omit<ProfileData, 'hourlyValueCents' | 'targetMar
 export function profileDataAt(b: number, date: ISODate = todayParis()): ProfileData & EconomicAssumptions {
 	const s = getSettings(b);
 	const a = assumptionResolver(b, economicSnapshot(s))(date).data;
-	return { ...PROFILE_DEFAULTS, ...a } as ProfileData & EconomicAssumptions;
+	const d = { ...PROFILE_DEFAULTS, ...a } as ProfileData & EconomicAssumptions;
+	// the micro calculation replaces the single rate, recomputed for the date (ACRE ends, 1 January changes)
+	const tax = d.tax ? { ...DEFAULT_TAX_SETUP, ...d.tax } : null;
+	if (tax && tax.regime === 'micro') {
+		const r = microRatesAt(tax, date);
+		d.turnoverChargeBp = r.totalBp;
+		d.turnoverParts = r.parts;
+		d.taxNotes = r.notes;
+		d.turnoverChargeSource = r.own.length ? `calcul micro-entrepreneur sourcé ; vos taux : ${r.own.join(', ')}` : 'calcul micro-entrepreneur sourcé (Urssaf, impots.gouv, service-public)';
+	}
+	d.tax = tax;
+	return d;
 }
 
 export function econProfileAt(b: number, date: ISODate = todayParis()): EconProfile {
@@ -61,7 +77,9 @@ export function econProfileAt(b: number, date: ISODate = todayParis()): EconProf
 		vehiclePerKmCents: d.vehicleCostPerKmCents,
 		fixedPerOwnerHourCents: d.overheadPerHourCents,
 		fixedPerVisitCents: d.overheadPerVisitCents,
-		ownerCompInPayroll: !!d.ownerCompInPayroll
+		ownerCompInPayroll: !!d.ownerCompInPayroll,
+		turnoverParts: d.turnoverParts,
+		unbilledShareBp: d.unbillableShareBp
 	};
 }
 
@@ -136,4 +154,74 @@ export function saveProfile(b: number, q: QuickSetup, opts: { effectiveFrom?: IS
 	};
 	recordAssumptions(b, data as EconomicAssumptions, from, { source: 'profil', reason: opts.reason ?? 'Profil économique', actor: opts.actor });
 	return { ...d, profile: profileDataAt(b, from) };
+}
+
+/**
+ * Save the tax status (dated). Fixed yearly amounts (CFE, insurance, other) become the fixed-cost
+ * budget spread over billable hours; a net hourly goal becomes the hourly value per billable hour.
+ */
+export function saveTaxSetup(b: number, t: Partial<TaxSetup>, opts: { effectiveFrom?: ISODate; reason?: string | null; actor?: string | null } = {}) {
+	const from = opts.effectiveFrom ?? todayParis();
+	const cur = profileDataAt(b, from);
+	const tax = validateTax({ ...DEFAULT_TAX_SETUP, ...(cur.tax ?? {}), ...t });
+	const fixedAnnual = tax.cfeAnnualCents + tax.insuranceAnnualCents + tax.otherFixedAnnualCents;
+	const u = cur.unbillableShareBp ?? 2000;
+	const hourly = tax.netHourlyGoalCents ? Math.round(tax.netHourlyGoalCents / (1 - u / 10000)) : cur.hourlyValueCents;
+	const rates = tax.regime === 'micro' ? microRatesAt(tax, from) : null;
+	saveProfile(
+		b,
+		{
+			hourlyValueCents: hourly,
+			weeksWorked: cur.weeksWorked,
+			hoursPerWeek: cur.hoursPerWeek,
+			unbillableShareBp: u,
+			fixedAnnualCents: fixedAnnual,
+			turnoverChargeBp: rates ? rates.totalBp : (cur.tax?.regime === 'micro' ? 0 : cur.turnoverChargeBp),
+			turnoverChargeSource: rates ? 'calcul micro-entrepreneur sourcé' : cur.turnoverChargeSource,
+			ownerCompInPayroll: cur.ownerCompInPayroll,
+			targetMarginBp: cur.targetMarginBp,
+			paymentDelayDays: cur.paymentDelayDays
+		},
+		{ effectiveFrom: from, reason: opts.reason ?? 'Statut et impôts', actor: opts.actor }
+	);
+	const after = profileDataAt(b, from);
+	recordAssumptions(b, { ...after, tax, hourlyBasis: tax.netHourlyGoalCents ? 'derived' : after.hourlyBasis, hourlyIncludes: tax.netHourlyGoalCents ? `objectif net ${(tax.netHourlyGoalCents / 100).toLocaleString('fr-FR')} € par heure travaillée, ramené à l’heure facturable (${u / 100} % de temps non facturé)` : after.hourlyIncludes } as EconomicAssumptions, from, { source: 'statut', reason: opts.reason ?? 'Statut et impôts', actor: opts.actor });
+	return profileDataAt(b, from);
+}
+
+function validateTax(t: TaxSetup): TaxSetup {
+	const money = (v: unknown, label: string) => {
+		const n = Math.round(Number(v ?? 0));
+		if (!Number.isFinite(n) || n < 0 || n > 10_000_000) throw new ValidationError(`${label} : montant invalide.`);
+		return n;
+	};
+	const rate = (v: unknown, label: string) => {
+		if (v === null || v === undefined || v === '') return null;
+		const n = Number(v);
+		if (!Number.isFinite(n) || n < 0 || n >= 9000) throw new ValidationError(`${label} : taux invalide.`);
+		return Math.round(n * 100) / 100;
+	};
+	if (!['micro', 'societe'].includes(t.regime)) throw new ValidationError('Régime inconnu.');
+	if (!['artisan', 'commercant'].includes(t.registration)) throw new ValidationError('Immatriculation inconnue.');
+	if (t.activityStart && !/^\d{4}-\d{2}-\d{2}$/.test(t.activityStart)) throw new ValidationError('Date de début d’activité invalide.');
+	return {
+		regime: t.regime,
+		registration: t.registration,
+		versementLiberatoire: !!t.versementLiberatoire,
+		acre: !!t.acre,
+		activityStart: t.activityStart || null,
+		householdRateBp: rate(t.householdRateBp, 'Taux du foyer'),
+		cfeAnnualCents: money(t.cfeAnnualCents, 'CFE'),
+		insuranceAnnualCents: money(t.insuranceAnnualCents, 'Assurance'),
+		otherFixedAnnualCents: money(t.otherFixedAnnualCents, 'Autres frais fixes'),
+		overrides: {
+			socialBp: rate(t.overrides?.socialBp, 'Cotisations'),
+			cfpBp: rate(t.overrides?.cfpBp, 'CFP'),
+			chamberBp: rate(t.overrides?.chamberBp, 'Taxe de chambre'),
+			vlBp: rate(t.overrides?.vlBp, 'Versement libératoire')
+		},
+		ownerContribBp: rate(t.ownerContribBp, 'Cotisations du dirigeant'),
+		ownerTaxBp: rate(t.ownerTaxBp, 'Impôt du dirigeant'),
+		netHourlyGoalCents: t.netHourlyGoalCents ? money(t.netHourlyGoalCents, 'Objectif net') : null
+	};
 }
