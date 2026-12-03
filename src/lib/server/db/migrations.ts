@@ -1019,5 +1019,58 @@ CREATE TABLE prospect_event (
 );
 ALTER TABLE quote ADD COLUMN bundle_key TEXT;
 `
+	},
+	{
+		id: 15,
+		name: 'v3 profiles: business profile with effective-dated versions, occasional workers, switch-hidden people',
+		sql: `
+-- The business profile (solo, renfort, equipe) drives navigation, defaults and wording; never security.
+-- status: unset (onboarding asks), proposed (inferred by this migration, the owner confirms), confirmed.
+ALTER TABLE business ADD COLUMN profile TEXT CHECK (profile IS NULL OR profile IN ('solo','renfort','equipe'));
+ALTER TABLE business ADD COLUMN profile_status TEXT NOT NULL DEFAULT 'unset' CHECK (profile_status IN ('unset','proposed','confirmed'));
+ALTER TABLE business ADD COLUMN profile_reason TEXT;
+-- Effective-dated history: figures for a date use the profile in force that day.
+CREATE TABLE profile_version (
+  id INTEGER PRIMARY KEY,
+  business_id INTEGER NOT NULL REFERENCES business(id) ON DELETE CASCADE,
+  effective_from TEXT NOT NULL,
+  profile TEXT NOT NULL CHECK (profile IN ('solo','renfort','equipe')),
+  source TEXT NOT NULL,
+  reason TEXT,
+  actor TEXT,
+  -- what the switch did (people archived or converted, visits reassigned), so a switch back can restore it
+  resolution TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX profile_version_b ON profile_version(business_id, effective_from);
+-- A person hired for occasional work (renfort), and the switch that archived a person, if any.
+ALTER TABLE worker ADD COLUMN occasional INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE worker ADD COLUMN hidden_by_switch INTEGER REFERENCES profile_version(id) ON DELETE SET NULL;
+ALTER TABLE crew ADD COLUMN hidden_by_switch INTEGER REFERENCES profile_version(id) ON DELETE SET NULL;
+-- Onboarding steps skipped for later (« à compléter »), as a JSON list of step ids.
+ALTER TABLE settings ADD COLUMN onboarding_todo TEXT NOT NULL DEFAULT '[]';
+
+-- Example workspaces are fixed: 1 = owner who subcontracts (renfort), 2 = 20-person company (equipe).
+UPDATE business SET profile = 'renfort', profile_status = 'confirmed', profile_reason = 'Exemple' WHERE is_demo = 1;
+UPDATE business SET profile = 'equipe', profile_status = 'confirmed', profile_reason = 'Exemple' WHERE is_demo = 2;
+UPDATE worker SET occasional = 1 WHERE kind = 'employee' AND business_id IN (SELECT id FROM business WHERE is_demo = 1);
+INSERT INTO profile_version (business_id, effective_from, profile, source, reason)
+  SELECT id, '2000-01-01', profile, 'migration', 'Espace d’exemple' FROM business WHERE is_demo IN (1, 2);
+-- Real workspaces: a proposal inferred from their people, confirmed by the owner at next login.
+UPDATE business SET
+  profile = CASE
+    WHEN (SELECT count(*) FROM worker w WHERE w.business_id = business.id AND w.active = 1 AND w.kind = 'employee') >= 2
+      OR EXISTS (SELECT 1 FROM crew c WHERE c.business_id = business.id AND c.active = 1) THEN 'equipe'
+    WHEN EXISTS (SELECT 1 FROM worker w WHERE w.business_id = business.id AND w.active = 1 AND w.kind IN ('employee','subcontractor')) THEN 'renfort'
+    ELSE 'solo' END,
+  profile_status = 'proposed',
+  profile_reason = CASE
+    WHEN (SELECT count(*) FROM worker w WHERE w.business_id = business.id AND w.active = 1 AND w.kind = 'employee') >= 2
+      OR EXISTS (SELECT 1 FROM crew c WHERE c.business_id = business.id AND c.active = 1) THEN 'Vous avez plusieurs salariés ou des équipes enregistrés.'
+    WHEN EXISTS (SELECT 1 FROM worker w WHERE w.business_id = business.id AND w.active = 1 AND w.kind IN ('employee','subcontractor')) THEN 'Vous avez un partenaire ou une personne en renfort enregistré.'
+    ELSE 'Aucun salarié ni partenaire n’est enregistré : vous faites tous vos passages vous-même.' END
+WHERE is_demo = 0 AND id IN (SELECT business_id FROM settings WHERE onboarded = 1);
+CREATE TRIGGER pv_profile_ins AFTER INSERT ON profile_version BEGIN UPDATE business SET plan_version = plan_version + 1 WHERE id = NEW.business_id; END;
+`
 	}
 ];

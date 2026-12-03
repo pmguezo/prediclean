@@ -4,6 +4,7 @@ import { building } from '$app/env';
 import { ALLOWED_AUTH_PATHS, getAuth } from '#lib/server/auth.ts';
 import { userBusinesses } from '#lib/server/workspace.ts';
 import { startBackgroundJobs } from '#lib/server/jobs.ts';
+import { profileState } from '#lib/server/profile.ts';
 
 if (!building) startBackgroundJobs();
 
@@ -32,6 +33,8 @@ export const handle: Handle = async ({ event, resolve }) => {
 	event.locals.isDemo = false;
 	event.locals.role = 'owner';
 	event.locals.workerId = null;
+	event.locals.profile = 'solo';
+	event.locals.profileStatus = 'unset';
 
 	if (pathname.startsWith('/api/auth/')) {
 		const sub = pathname.slice('/api/auth'.length);
@@ -62,6 +65,11 @@ export const handle: Handle = async ({ event, resolve }) => {
 			event.locals.isDemo = invited ? false : wantDemo;
 			event.locals.role = cur?.role ?? 'owner';
 			event.locals.workerId = cur?.worker_id ?? null;
+			if (cur) {
+				const ps = profileState(cur.id);
+				event.locals.profile = ps.profile ?? 'solo';
+				event.locals.profileStatus = ps.status;
+			}
 		}
 	}
 

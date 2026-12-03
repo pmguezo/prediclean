@@ -32,6 +32,8 @@ export interface PersonInput {
 	base?: { label: string; lat: number; lng: number } | null;
 	vehicle_id?: number | null;
 	active?: boolean;
+	/** hired for occasional work (renfort profile) */
+	occasional?: boolean;
 }
 
 function cleanPerson(p: PersonInput) {
@@ -53,7 +55,8 @@ function cleanPerson(p: PersonInput) {
 		drive: p.can_drive === false ? 0 : 1,
 		skills: JSON.stringify((p.skills ?? []).map((s) => String(s).slice(0, 40)).slice(0, 20)),
 		email: p.email?.trim().slice(0, 200) || null,
-		phone: p.phone?.trim().slice(0, 40) || null
+		phone: p.phone?.trim().slice(0, 40) || null,
+		occasional: p.kind === 'employee' && p.occasional ? 1 : 0
 	};
 }
 
@@ -61,9 +64,9 @@ export function addPerson(b: number, p: PersonInput) {
 	const c = cleanPerson(p);
 	if (c.kind === 'owner') throw new ValidationError('Le dirigeant existe déjà.');
 	return run(
-		`INSERT INTO worker (business_id, name, is_owner, kind, hourly_cost_cents, visit_rate_cents, coordination_min, paid_hours_week, can_drive, skills, email, phone, base_label, base_lat, base_lng, vehicle_id, active)
-		 VALUES (?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
-		b, c.name, c.kind, c.hourly, c.rate, c.coord, c.paid, c.drive, c.skills, c.email, c.phone, p.base?.label ?? null, p.base?.lat ?? null, p.base?.lng ?? null, p.vehicle_id ?? null
+		`INSERT INTO worker (business_id, name, is_owner, kind, hourly_cost_cents, visit_rate_cents, coordination_min, paid_hours_week, can_drive, skills, email, phone, base_label, base_lat, base_lng, vehicle_id, active, occasional)
+		 VALUES (?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
+		b, c.name, c.kind, c.hourly, c.rate, c.coord, c.paid, c.drive, c.skills, c.email, c.phone, p.base?.label ?? null, p.base?.lat ?? null, p.base?.lng ?? null, p.vehicle_id ?? null, c.occasional
 	).lastInsertRowid as number;
 }
 
@@ -73,15 +76,15 @@ export function updatePerson(b: number, id: number, p: PersonInput) {
 	const c = cleanPerson({ ...p, kind: cur.kind === 'owner' ? 'owner' : p.kind });
 	run(
 		`UPDATE worker SET name = ?, kind = ?, hourly_cost_cents = ?, visit_rate_cents = ?, coordination_min = ?, paid_hours_week = ?, can_drive = ?, skills = ?, email = ?, phone = ?,
-		   base_label = ?, base_lat = ?, base_lng = ?, vehicle_id = ?, active = ? WHERE id = ? AND business_id = ?`,
+		   base_label = ?, base_lat = ?, base_lng = ?, vehicle_id = ?, active = ?, occasional = ? WHERE id = ? AND business_id = ?`,
 		c.name, c.kind, c.hourly, c.rate, c.coord, c.paid, c.drive, c.skills, c.email, c.phone, p.base?.label ?? null, p.base?.lat ?? null, p.base?.lng ?? null, p.vehicle_id ?? null,
-		p.active === false ? 0 : 1, id, b
+		p.active === false ? 0 : 1, c.occasional, id, b
 	);
 }
 
 export function team(b: number) {
-	const people = all<{ id: number; name: string; kind: string; is_owner: number; hourly_cost_cents: number | null; visit_rate_cents: number | null; coordination_min: number; paid_hours_week: number | null; can_drive: number; skills: string; email: string | null; phone: string | null; base_label: string | null; base_lat: number | null; base_lng: number | null; vehicle_id: number | null; active: number }>(
-		`SELECT id, name, kind, is_owner, hourly_cost_cents, visit_rate_cents, coordination_min, paid_hours_week, can_drive, skills, email, phone, base_label, base_lat, base_lng, vehicle_id, active FROM worker WHERE business_id = ? ORDER BY is_owner DESC, kind, name`,
+	const people = all<{ id: number; name: string; kind: string; is_owner: number; hourly_cost_cents: number | null; visit_rate_cents: number | null; coordination_min: number; paid_hours_week: number | null; can_drive: number; skills: string; email: string | null; phone: string | null; base_label: string | null; base_lat: number | null; base_lng: number | null; vehicle_id: number | null; active: number; occasional: number; hidden_by_switch: number | null }>(
+		`SELECT occasional, hidden_by_switch, id, name, kind, is_owner, hourly_cost_cents, visit_rate_cents, coordination_min, paid_hours_week, can_drive, skills, email, phone, base_label, base_lat, base_lng, vehicle_id, active FROM worker WHERE business_id = ? ORDER BY is_owner DESC, kind, name`,
 		b
 	).map((p) => ({ ...p, skills: JSON.parse(p.skills || '[]') as string[] }));
 	const access = all<{ worker_id: number | null; role: string; email: string; revoked_at: string | null }>(
