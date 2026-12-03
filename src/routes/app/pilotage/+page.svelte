@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { formatEur, formatSignedEur, formatMinutes } from '#lib/domain/money.ts';
 	import { addDays, formatDateFr, minutesToHHMM } from '#lib/domain/dates.ts';
+	import RevenusView from '#lib/components/RevenusView.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -9,7 +10,7 @@
 	const monthLabel = $derived(new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(h.from + 'T00:00:00Z')));
 	const share = (part: number, total: number) => (total > 0 ? Math.max(0, Math.min(100, (part / total) * 100)) : 0);
 	const hours = (m: number) => `${(Math.round(m / 6) / 10).toLocaleString('fr-FR')} h`;
-	const FLAG: Record<string, string> = { below_goal: 'sous l’objectif', overrun: 'durée dépassée', neighbour_lost: 'voisins partis', renewal: 'renouvellement', missing_price: 'prix à définir', thin: 'marge mince' };
+	const FLAG: Record<string, string> = $derived({ below_goal: 'sous l’objectif', overrun: 'durée dépassée', neighbour_lost: 'voisins partis', renewal: 'renouvellement', missing_price: 'prix à définir', thin: data.profile === 'solo' ? 'peu rentable' : 'marge mince' });
 	const CAT: Record<string, string> = { supplies: 'Fournitures', other: 'Parking, autres', vehicle: 'Véhicule (carburant, entretien)', subcontract: 'Sous-traitance', payroll: 'Salaires', charges: 'Charges sur le CA', fixed: 'Frais fixes', tax: 'Impôts et taxes', purchase: 'Achats' };
 	function month(n: number) {
 		const [y, m] = h.from.split('-').map(Number);
@@ -17,7 +18,7 @@
 	}
 </script>
 
-<svelte:head><title>Pilotage · Prediclean</title></svelte:head>
+<svelte:head><title>{data.profile === 'solo' ? 'Mes revenus' : 'Pilotage'} · Prediclean</title></svelte:head>
 
 <div class="head">
 	<button class="btn small" aria-label="Mois précédent" onclick={() => month(-1)}>‹</button>
@@ -28,6 +29,9 @@
 <p class="muted small">Estimations de gestion, pas une comptabilité. Chaque chiffre renvoie à son détail.</p>
 
 <div class="grid">
+	{#if data.profile === 'solo'}
+		<RevenusView profile="solo" r={data.revenus} year={data.year} />
+	{:else}
 	<section class="panel card" aria-labelledby="h-finish">
 		<h2 id="h-finish">Où finira le mois</h2>
 		<p class="big num">{formatEur(h.finish.expectedEndCents)} <span class="unit">HT attendus</span></p>
@@ -63,6 +67,9 @@
 		{/if}
 		<p class="small"><a href="/app/pilotage/hypotheses">Objectif, charges et frais fixes</a></p>
 	</section>
+
+		<RevenusView profile={data.profile} r={data.revenus} year={data.year} others={data.others} />
+	{/if}
 
 	<section class="panel card wide" aria-labelledby="h-att">
 		<h2 id="h-att">Contrats à regarder</h2>

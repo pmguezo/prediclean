@@ -12,6 +12,19 @@
 //   = « Écart à mon objectif de rémunération »
 
 import type { Cents } from './money.ts';
+import {
+	CFE_RULES,
+	INCOME_TAX_SCALE,
+	MICRO_ABATEMENT,
+	MICRO_ACRE,
+	MICRO_CEILING_SERVICES,
+	MICRO_CFP,
+	MICRO_CHAMBER,
+	MICRO_SOCIAL_BIC_SERVICES,
+	MICRO_VL,
+	VAT_FRANCHISE_THRESHOLDS,
+	valueAt
+} from './legal.ts';
 
 export interface EconProfile {
 	/** what an hour of the owner's time should earn (target compensation), HT */
@@ -27,6 +40,17 @@ export interface EconProfile {
 	fixedPerVisitCents: Cents;
 	/** owner compensation is already in loaded payroll costs: never deduct it again */
 	ownerCompInPayroll?: boolean;
+	/** optional split of turnoverChargeBp into named parts (contributions, CFP, tax…); they sum to it */
+	turnoverParts?: TurnoverPart[];
+	/** share of worked hours that cannot be billed (admin, prospecting): counted in « € par heure travaillée » */
+	unbilledShareBp?: number;
+}
+
+export interface TurnoverPart {
+	key: string;
+	label: string;
+	bp: number;
+	detail?: string;
 }
 
 export interface Labour {
@@ -76,6 +100,9 @@ export interface JobEconomics {
 	ownerMinutes: number;
 	/** €/h of owner time; null when hours are zero or revenue unknown */
 	perOwnerHourCents: Cents | null;
+	/** same, per hour actually worked: the job's hours plus their share of unbilled time */
+	perWorkedHourCents: Cents | null;
+	workedMinutes: number;
 	ownerTargetCents: Cents;
 	/** « Écart à mon objectif de rémunération » */
 	gapToTargetCents: Cents | null;
@@ -87,6 +114,21 @@ export interface JobEconomics {
 }
 
 const eur = (c: number) => (c / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+const pct = (bp: number) => `${(bp / 100).toLocaleString('fr-FR', { maximumFractionDigits: 3 })} %`;
+/** Owner minutes plus their share of unbilled time (admin, prospecting, quotes). */
+export function workedMinutes(p: Pick<EconProfile, 'unbilledShareBp'>, ownerMinutes: number) {
+	const u = Math.max(0, Math.min(9000, p.unbilledShareBp ?? 0));
+	return ownerMinutes / (1 - u / 10000);
+}
+/** Split a rounded total into parts proportional to their rates; the parts always sum to the total. */
+export function splitParts(totalCents: Cents, parts: { bp: number }[]): Cents[] {
+	const sum = parts.reduce((t, x) => t + x.bp, 0);
+	if (sum <= 0) return parts.map(() => 0);
+	const out = parts.map((x) => Math.round((totalCents * x.bp) / sum));
+	const diff = totalCents - out.reduce((t, x) => t + x, 0);
+	if (out.length) out[out.length - 1] += diff;
+	return out;
+}
 const hm = (m: number) => {
 	const r = Math.round(m);
 	return r < 60 ? `${r} min` : `${Math.floor(r / 60)} h ${String(r % 60).padStart(2, '0')}`;
@@ -97,7 +139,10 @@ export function jobEconomics(p: EconProfile, j: JobInput): JobEconomics {
 	const rev = j.revenueCents;
 	if (rev !== null) lines.push({ key: 'revenue', label: 'Chiffre d’affaires HT', cents: rev, kind: 'revenue', detail: '' });
 	const charges = rev === null ? 0 : Math.round((rev * p.turnoverChargeBp) / 10000);
-	if (p.turnoverChargeBp > 0) lines.push({ key: 'charges', label: 'Charges proportionnelles au CA', cents: charges, kind: 'proportional', detail: `${(p.turnoverChargeBp / 100).toLocaleString('fr-FR')} % du CA HT` });
+	if (p.turnoverParts?.length) {
+		for (const [i, part] of splitParts(charges, p.turnoverParts).entries())
+			lines.push({ key: `charges:${p.turnoverParts[i].key}`, label: p.turnoverParts[i].label, cents: part, kind: 'proportional', detail: p.turnoverParts[i].detail ?? `${pct(p.turnoverParts[i].bp)} du CA` });
+	} else if (p.turnoverChargeBp > 0) lines.push({ key: 'charges', label: 'Charges proportionnelles au CA', cents: charges, kind: 'proportional', detail: `${(p.turnoverChargeBp / 100).toLocaleString('fr-FR')} % du CA HT` });
 	let labourFull = 0;
 	let labourCash = 0;
 	for (const e of j.employees ?? []) {
@@ -131,6 +176,8 @@ export function jobEconomics(p: EconProfile, j: JobInput): JobEconomics {
 		forOwnerTimeCents: forOwner,
 		ownerMinutes: j.ownerMinutes,
 		perOwnerHourCents: forOwner === null || j.ownerMinutes <= 0 ? null : Math.round((forOwner * 60) / j.ownerMinutes),
+		workedMinutes: workedMinutes(p, j.ownerMinutes),
+		perWorkedHourCents: forOwner === null || j.ownerMinutes <= 0 ? null : Math.round((forOwner * 60) / workedMinutes(p, j.ownerMinutes)),
 		ownerTargetCents: target,
 		gapToTargetCents: forOwner === null ? null : forOwner - target,
 		labourFullCents: labourFull,
@@ -246,4 +293,235 @@ export function fixedPerHour(annualFixedCents: Cents, weeksWorked: number, hours
 	const billable = weeksWorked * hoursPerWeek * (1 - unbillableShareBp / 10000);
 	if (!(billable > 0)) return null;
 	return Math.round(annualFixedCents / billable);
+}
+
+// =============================================================================================
+// Net earnings (v3): « combien je vais vraiment gagner ». The micro-entrepreneur's contributions,
+// CFP, chamber tax and income tax are all proportional to turnover, so they become named parts of
+// the same turnover rate that every figure above already uses: quotes, rounds, the portfolio,
+// scenarios and exports keep giving one answer. Fixed yearly amounts (CFE, insurance, other) go
+// through the fixed-cost share. Management estimates, never a tax statement.
+
+
+export interface TaxSetup {
+	/** micro: sourced micro calculation; societe: EURL/SASU…, owner rates entered (« à valider avec votre comptable ») */
+	regime: 'micro' | 'societe';
+	registration: 'artisan' | 'commercant';
+	versementLiberatoire: boolean;
+	acre: boolean;
+	/** start of activity (ACRE period, CFE and chamber-tax first-year rules) */
+	activityStart: string | null;
+	/** standard regime: the household's rate on the extra income (entered or estimated) */
+	householdRateBp: number | null;
+	cfeAnnualCents: number;
+	insuranceAnnualCents: number;
+	otherFixedAnnualCents: number;
+	/** the user's own values, shown as theirs */
+	overrides: { socialBp?: number | null; cfpBp?: number | null; chamberBp?: number | null; vlBp?: number | null };
+	/** societe: owner's contributions and tax on what remains for them, as rates */
+	ownerContribBp?: number | null;
+	ownerTaxBp?: number | null;
+	/** what the owner wants left per hour actually worked, after everything */
+	netHourlyGoalCents?: number | null;
+}
+
+export const DEFAULT_TAX_SETUP: TaxSetup = {
+	regime: 'micro',
+	registration: 'artisan',
+	versementLiberatoire: false,
+	acre: false,
+	activityStart: null,
+	householdRateBp: null,
+	cfeAnnualCents: 0,
+	insuranceAnnualCents: 0,
+	otherFixedAnnualCents: 0,
+	overrides: {},
+	ownerContribBp: null,
+	ownerTaxBp: null,
+	netHourlyGoalCents: null
+};
+
+/** Last day of the ACRE period: end of the 3rd calendar quarter after the start of activity. */
+export function acreEnd(start: string): string {
+	const [y, m] = start.split('-').map(Number);
+	const q = Math.floor((m - 1) / 3); // 0..3
+	const endQ = q + 3; // the 3rd following quarter
+	const year = y + Math.floor(endQ / 4);
+	const lastMonth = (endQ % 4) * 3 + 3;
+	const last = new Date(Date.UTC(year, lastMonth, 0)).getUTCDate();
+	return `${year}-${String(lastMonth).padStart(2, '0')}-${String(last).padStart(2, '0')}`;
+}
+
+export interface MicroRates {
+	parts: TurnoverPart[];
+	totalBp: number;
+	notes: string[];
+	/** values that come from the user rather than from the sourced table */
+	own: string[];
+}
+
+/** Turnover-proportional parts in force on a date for a micro-entrepreneur (BIC services). */
+export function microRatesAt(t: TaxSetup, date: string): MicroRates {
+	const parts: TurnoverPart[] = [];
+	const notes: string[] = [];
+	const own: string[] = [];
+	if (t.regime !== 'micro') return { parts, totalBp: 0, notes, own };
+	const firstYear = !!t.activityStart && t.activityStart.slice(0, 4) === date.slice(0, 4);
+	let social = valueAt(MICRO_SOCIAL_BIC_SERVICES.value, date);
+	let socialDetail = `${pct(social)} du chiffre d’affaires encaissé`;
+	if (t.acre && t.activityStart && date <= acreEnd(t.activityStart) && date >= t.activityStart) {
+		const red = valueAt(MICRO_ACRE.value, t.activityStart).reductionBp;
+		social = Math.round(social * (1 - red / 10000) * 100) / 100;
+		socialDetail = `${pct(social)} avec l’ACRE jusqu’au ${t.activityStart && acreEnd(t.activityStart).split('-').reverse().join('/')}`;
+	}
+	if (t.overrides.socialBp != null) {
+		social = t.overrides.socialBp;
+		socialDetail = `${pct(social)}, votre taux`;
+		own.push('cotisations sociales');
+	}
+	parts.push({ key: 'social', label: 'Cotisations sociales', bp: social, detail: socialDetail });
+	const cfp = t.overrides.cfpBp ?? (t.registration === 'artisan' ? MICRO_CFP.value.artisanBp : MICRO_CFP.value.commercantBp);
+	if (t.overrides.cfpBp != null) own.push('formation professionnelle');
+	parts.push({ key: 'cfp', label: 'Formation professionnelle (CFP)', bp: cfp, detail: `${pct(cfp)}${t.overrides.cfpBp != null ? ', votre taux' : t.registration === 'artisan' ? ' (artisan)' : ' (commerçant)'}` });
+	const chamber = t.overrides.chamberBp ?? (firstYear ? 0 : t.registration === 'artisan' ? MICRO_CHAMBER.value.artisanBp : MICRO_CHAMBER.value.commercantBp);
+	if (t.overrides.chamberBp != null) own.push('taxe de chambre');
+	if (chamber > 0) parts.push({ key: 'chamber', label: t.registration === 'artisan' ? 'Taxe chambre de métiers' : 'Taxe chambre de commerce', bp: chamber, detail: `${pct(chamber)}${t.overrides.chamberBp != null ? ', votre taux' : ''}` });
+	else if (firstYear) notes.push('Pas de taxe de chambre la première année d’activité.');
+	if (t.versementLiberatoire) {
+		const vl = t.overrides.vlBp ?? MICRO_VL.value.rateBp;
+		if (t.overrides.vlBp != null) own.push('versement libératoire');
+		parts.push({ key: 'tax', label: 'Impôt sur le revenu (versement libératoire)', bp: vl, detail: `${pct(vl)} du chiffre d’affaires, payé avec les cotisations` });
+	} else if (t.householdRateBp != null) {
+		const ab = MICRO_ABATEMENT.value.rateBp;
+		const bp = Math.round(t.householdRateBp * (1 - ab / 10000) * 100) / 100;
+		parts.push({ key: 'tax', label: 'Impôt sur le revenu (estimation)', bp, detail: `taux du foyer ${pct(t.householdRateBp)} sur ${pct(10000 - ab)} du CA (abattement forfaitaire) : estimation, dépend du foyer` });
+	} else notes.push('Impôt sur le revenu non compté : indiquez le taux de votre foyer ou le versement libératoire.');
+	const total = Math.round(parts.reduce((s, x) => s + x.bp, 0) * 100) / 100;
+	return { parts, totalBp: total, notes, own };
+}
+
+/** Yearly fixed amounts in force for a year (CFE exempt the year of creation). */
+export function yearlyFixed(t: TaxSetup, year: number) {
+	const created = t.activityStart ? Number(t.activityStart.slice(0, 4)) : null;
+	const cfe = created === year ? 0 : created === year - 1 ? Math.round(t.cfeAnnualCents / 2) : t.cfeAnnualCents;
+	return {
+		cfeCents: cfe,
+		cfeNote: created === year ? 'CFE : exonérée l’année de création.' : created === year - 1 ? 'CFE : base réduite de moitié la deuxième année (estimation : la moitié du montant saisi).' : null,
+		insuranceCents: t.insuranceAnnualCents,
+		otherCents: t.otherFixedAnnualCents,
+		totalCents: cfe + t.insuranceAnnualCents + t.otherFixedAnnualCents,
+		source: CFE_RULES.source
+	};
+}
+
+export interface NetPathInput {
+	/** the turnover the path starts from (earned or received, HT) */
+	revenueCents: Cents;
+	rates: MicroRates;
+	/** months covered (1 for a month, 12 for a year) */
+	months: number;
+	fixed: ReturnType<typeof yearlyFixed>;
+	/** professional expenses of the period */
+	vehicleCents: Cents;
+	suppliesCents: Cents;
+	otherDirectCents: Cents;
+	/** paid to others (partners, occasional help, payroll) */
+	othersCents?: Cents;
+	/** hours actually worked by the owner in the period (minutes), unbilled share included */
+	workedMinutes: number;
+	/** turnover-proportional amount already computed elsewhere (ledger rounds per visit) */
+	chargesCents?: Cents;
+}
+
+export interface NetLine {
+	key: string;
+	label: string;
+	cents: Cents;
+	detail?: string;
+	sign: 1 | -1 | 0;
+}
+
+/**
+ * From turnover to pocket, line by line: contributions, CFP, chamber tax, income tax, CFE,
+ * insurance and other fixed costs, professional expenses, what goes to others, then
+ * « ce qui reste pour moi » and its value per hour actually worked.
+ */
+export function netPath(x: NetPathInput) {
+	const lines: NetLine[] = [{ key: 'revenue', label: 'Chiffre d’affaires', cents: x.revenueCents, sign: 0 }];
+	const charges = x.chargesCents ?? Math.round((x.revenueCents * x.rates.totalBp) / 10000);
+	splitParts(charges, x.rates.parts).forEach((c, i) => lines.push({ key: x.rates.parts[i].key, label: x.rates.parts[i].label, cents: c, detail: x.rates.parts[i].detail, sign: -1 }));
+	const share = (annual: number) => Math.round((annual * x.months) / 12);
+	if (x.fixed.cfeCents || x.fixed.cfeNote) lines.push({ key: 'cfe', label: 'CFE', cents: share(x.fixed.cfeCents), detail: x.fixed.cfeNote ?? `${eur(x.fixed.cfeCents)} par an`, sign: -1 });
+	if (x.fixed.insuranceCents) lines.push({ key: 'insurance', label: 'Assurance', cents: share(x.fixed.insuranceCents), detail: `${eur(x.fixed.insuranceCents)} par an`, sign: -1 });
+	if (x.vehicleCents) lines.push({ key: 'vehicle', label: 'Véhicule', cents: x.vehicleCents, sign: -1 });
+	if (x.suppliesCents) lines.push({ key: 'supplies', label: 'Fournitures', cents: x.suppliesCents, sign: -1 });
+	const other = x.otherDirectCents + share(x.fixed.otherCents);
+	if (other) lines.push({ key: 'other', label: 'Autres frais (parking, téléphone, comptabilité…)', cents: other, sign: -1 });
+	if (x.othersCents) lines.push({ key: 'others', label: 'Payé aux partenaires et renforts', cents: x.othersCents, sign: -1 });
+	const out = lines.filter((l) => l.sign === -1).reduce((t, l) => t + l.cents, 0);
+	const remains = x.revenueCents - out;
+	lines.push({ key: 'remains', label: 'Ce qui reste pour moi', cents: remains, sign: 0 });
+	return { lines, chargesCents: charges, remainsCents: remains, perWorkedHourCents: x.workedMinutes > 0 ? Math.round((remains * 60) / x.workedMinutes) : null, notes: x.rates.notes };
+}
+
+/** Price that leaves `netPerWorkedHour` after everything: P = (costs + goal × billable-hour equivalent) ÷ (1 − rates). */
+export function netFloorPrice(p: EconProfile, j: JobInput, netPerWorkedHourCents: Cents): Cents {
+	const e = jobEconomics({ ...p, ownerTargetHourlyCents: 0 }, { ...j, revenueCents: 0 });
+	const goal = Math.round((netPerWorkedHourCents * workedMinutes(p, j.ownerMinutes)) / 60);
+	return targetPrice(e.directCents + e.fixedShareCents + goal, p.turnoverChargeBp, 0);
+}
+
+/** Tax on a taxable income for a number of parts (scale per part, no cap or décote). */
+export function incomeTax(taxableCents: Cents, parts: number, date: string): Cents {
+	const scale = valueAt(INCOME_TAX_SCALE.value, date);
+	const per = taxableCents / parts;
+	let tax = 0;
+	let lower = 0;
+	for (const b of scale) {
+		const upper = b.upToCents ?? Infinity;
+		if (per > lower) tax += ((Math.min(per, upper) - lower) * b.rateBp) / 10000;
+		lower = upper;
+	}
+	return Math.round(tax * parts);
+}
+
+/**
+ * Help a standard-regime micro-entrepreneur estimate the household rate on the extra income with
+ * three answers: parts, the household's other taxable income, the expected micro turnover.
+ */
+export function estimateHouseholdRate(q: { parts: number; otherTaxableCents: Cents; microTurnoverCents: Cents; date: string }) {
+	const ab = Math.max(Math.round((q.microTurnoverCents * MICRO_ABATEMENT.value.rateBp) / 10000), MICRO_ABATEMENT.value.minimumCents);
+	const microTaxable = Math.max(0, q.microTurnoverCents - ab);
+	const without = incomeTax(q.otherTaxableCents, q.parts, q.date);
+	const withMicro = incomeTax(q.otherTaxableCents + microTaxable, q.parts, q.date);
+	const extra = withMicro - without;
+	return { microTaxableCents: microTaxable, extraTaxCents: extra, rateBp: microTaxable > 0 ? Math.round((extra * 10000) / microTaxable) : 0, withoutCents: without, withCents: withMicro };
+}
+
+export interface ThresholdAlert {
+	key: 'vat_base' | 'vat_major' | 'micro_ceiling';
+	level: 'near' | 'crossed';
+	thresholdCents: Cents;
+	message: string;
+}
+
+/** Projected yearly turnover against the VAT franchise thresholds and the micro ceiling. */
+export function thresholdAlerts(projectedYearCents: Cents, date: string, vatRegime: 'franchise' | 'assujetti' = 'franchise'): ThresholdAlert[] {
+	const out: ThresholdAlert[] = [];
+	const near = 0.9;
+	const { servicesCents: base, servicesMajoreCents: major } = VAT_FRANCHISE_THRESHOLDS.value;
+	if (vatRegime === 'franchise') {
+		if (projectedYearCents > major)
+			out.push({ key: 'vat_major', level: 'crossed', thresholdCents: major, message: `Votre chiffre d’affaires prévu (${eur(projectedYearCents)}) dépasse ${eur(major)} : la TVA serait due dès le jour du dépassement. Vos prix aux syndics deviendraient TTC (+20 %), et vous pourriez récupérer la TVA sur vos achats.` });
+		else if (projectedYearCents > base)
+			out.push({ key: 'vat_base', level: 'crossed', thresholdCents: base, message: `Votre chiffre d’affaires prévu (${eur(projectedYearCents)}) dépasse ${eur(base)} : la TVA s’appliquerait à partir du 1er janvier suivant (prix TTC aux syndics, TVA récupérable sur vos achats). Au-delà de ${eur(major)}, ce serait immédiat.` });
+		else if (projectedYearCents > base * near)
+			out.push({ key: 'vat_base', level: 'near', thresholdCents: base, message: `Votre chiffre d’affaires prévu (${eur(projectedYearCents)}) approche du seuil de franchise de TVA (${eur(base)}). Au-delà, vos prix aux syndics deviendraient TTC.` });
+	}
+	const ceiling = valueAt(MICRO_CEILING_SERVICES.value, date);
+	if (projectedYearCents > ceiling)
+		out.push({ key: 'micro_ceiling', level: 'crossed', thresholdCents: ceiling, message: `Au-delà de ${eur(ceiling)} deux années de suite, vous quitteriez le régime micro au 1er janvier suivant (régime réel : comptabilité complète, cotisations sur le bénéfice).` });
+	else if (projectedYearCents > ceiling * near)
+		out.push({ key: 'micro_ceiling', level: 'near', thresholdCents: ceiling, message: `Votre chiffre d’affaires prévu approche du plafond micro (${eur(ceiling)}).` });
+	return out;
 }

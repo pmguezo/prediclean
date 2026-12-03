@@ -161,14 +161,18 @@ function stopsView(items: { stop: Stop; start: number; end: number; arrive: numb
 }
 
 export function assumptionsFrom(s: Settings, o?: Partial<PricingAssumptions> | null): PricingAssumptions {
+	const pd = profileDataAt(s.businessId);
 	return {
+		turnoverParts: pd.turnoverParts,
+		unbillableShareBp: pd.unbillableShareBp,
+		netHourlyGoalCents: pd.tax?.netHourlyGoalCents ?? null,
 		hourlyValueCents: o?.hourlyValueCents ?? s.hourlyValueCents,
 		vehicleCostPerKmCents: o?.vehicleCostPerKmCents ?? s.vehicleCostPerKmCents,
 		targetMarginBp: o?.targetMarginBp ?? s.targetMarginBp,
 		overheadPerHourCents: o?.overheadPerHourCents ?? s.overheadPerHourCents,
 		overheadPerVisitCents: o?.overheadPerVisitCents ?? s.overheadPerVisitCents,
 		paidWaiting: o?.paidWaiting ?? s.paidWaiting,
-		turnoverChargeBp: o?.turnoverChargeBp ?? (profileDataAt(s.businessId).turnoverChargeBp ?? 0)
+		turnoverChargeBp: o?.turnoverChargeBp ?? (pd.turnoverChargeBp ?? 0)
 	};
 }
 

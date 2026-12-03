@@ -24,6 +24,11 @@ export interface PricingAssumptions {
 	paidWaiting?: boolean;
 	/** Turnover-based charges on the same revenue base (basis points), e.g. micro social contributions. */
 	turnoverChargeBp?: number;
+	/** v3: named parts of that rate (contributions, CFP, chamber tax, income tax) */
+	turnoverParts?: { key: string; label: string; bp: number; detail?: string }[];
+	/** v3: unbilled share of worked time and the owner's net goal per hour actually worked */
+	unbillableShareBp?: number;
+	netHourlyGoalCents?: number | null;
 }
 
 export interface VisitIncrement {
