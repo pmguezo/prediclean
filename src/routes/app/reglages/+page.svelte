@@ -66,6 +66,13 @@
 <svelte:head><title>Réglages · Prediclean</title></svelte:head>
 
 <h1>Réglages</h1>
+<section class="panel block profile-line" aria-label="Profil de l’entreprise">
+	<p>
+		Profil : <strong>{data.profileInfo.short}</strong> <span class="muted small">({data.profileInfo.label})</span>.
+		{#if data.hiddenModules.length}Masqué pour ce profil : {data.hiddenModules.join(' ; ')}.{:else}Tous les modules sont affichés.{/if}
+		<a href="/app/profil">Changer de profil</a>
+	</p>
+</section>
 <p class="muted">Ces hypothèses servent aux nouveaux calculs. Un devis accepté garde une copie des hypothèses du jour où vous l’avez accepté.</p>
 
 {#key data.settings.updatedAt}

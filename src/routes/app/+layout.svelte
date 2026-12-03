@@ -1,22 +1,31 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { goto, invalidateAll } from '$app/navigation';
+	import { wording } from '#lib/domain/profiles.ts';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
 	let moreOpen = $state(false);
 
-	// Four areas around the working week; frequent actions stay one click away.
-	const sections = [
+	const w = $derived(wording(data.profile));
+	// Four areas around the working week; frequent actions stay one click away. The profile decides
+	// which modules exist in the menus (absent, not greyed); roles still decide what the server allows.
+	const sections = $derived([
 		{ href: '/app/aujourdhui', label: 'Aujourd’hui', icon: 'today', match: ['/app/aujourdhui', '/app/cloture'], sub: [] as { href: string; label: string }[] },
 		{
 			href: '/app/tournee',
 			label: 'Planning',
 			icon: 'route',
-			match: ['/app/tournee', '/app/planning'],
+			match: ['/app/tournee', '/app/planning', '/app/equipe'],
 			sub: [
-				{ href: '/app/tournee', label: 'Semaine et tournées' },
-				{ href: '/app/planning/disponibilites', label: 'Disponibilités' }
+				{ href: '/app/tournee', label: w.weekNav },
+				{ href: '/app/planning/disponibilites', label: 'Disponibilités' },
+				...(data.profile === 'solo'
+					? []
+					: [
+							...(data.profile === 'renfort' || data.hasPartners || data.teamSize > 1 ? [{ href: '/app/equipe/affectations', label: w.assignmentsNav }] : []),
+							{ href: '/app/equipe', label: w.teamNav }
+						])
 			]
 		},
 		{
@@ -35,31 +44,29 @@
 		},
 		{
 			href: '/app/pilotage',
-			label: 'Pilotage',
+			label: data.profile === 'solo' ? 'Mes revenus' : 'Pilotage',
 			icon: 'euro',
 			match: ['/app/previsions', '/app/pilotage'],
 			sub: [
-				{ href: '/app/pilotage', label: 'Le mois' },
+				{ href: '/app/pilotage', label: data.profile === 'solo' ? 'Le mois' : data.profile === 'renfort' ? 'Le mois : ce qui me reste' : 'Le mois' },
 				{ href: '/app/pilotage/tresorerie', label: 'Trésorerie' },
-				{ href: '/app/pilotage/portefeuille', label: 'Portefeuille' },
-				{ href: '/app/pilotage/scenarios', label: 'Scénarios' },
-				{ href: '/app/pilotage/facturation', label: 'Facturation et carnets' },
+				{ href: '/app/pilotage/portefeuille', label: data.profile === 'solo' ? 'Mes contrats' : 'Portefeuille' },
+				{ href: '/app/pilotage/scenarios', label: data.profile === 'solo' ? 'Et si… ?' : 'Scénarios' },
+				{ href: '/app/pilotage/facturation', label: w.billingNav },
 				{ href: '/app/previsions', label: 'Détail des prévisions' },
-				{ href: '/app/pilotage/hypotheses', label: 'Mon profil économique' }
+				{ href: '/app/pilotage/hypotheses', label: data.profile === 'solo' ? 'Mon statut et mes objectifs' : 'Mon profil économique' }
 			]
 		}
-	];
-	// other roles get only their own space; a solo owner gets the compact sections
+	]);
+	// other roles get only their own space
 	const own = $derived(
 		data.role === 'employee'
 			? [{ href: '/app/moi', label: 'Mes passages', icon: 'today', match: ['/app/moi'], sub: [] as { href: string; label: string }[] }]
 			: data.role === 'subcontractor'
 				? [{ href: '/app/partenaire', label: 'Mes offres et missions', icon: 'today', match: ['/app/partenaire'], sub: [] as { href: string; label: string }[] }]
 				: data.role === 'planner'
-					? [sections[0], { ...sections[1], sub: [...sections[1].sub, { href: '/app/equipe/affectations', label: 'Affectations et offres' }] }]
-					: data.teamSize > 1
-						? [sections[0], { ...sections[1], sub: [...sections[1].sub, { href: '/app/equipe/affectations', label: 'Affectations et offres' }, { href: '/app/equipe', label: 'Équipe' }] }, sections[2], sections[3]]
-						: [sections[0], { ...sections[1], sub: [...sections[1].sub, { href: '/app/equipe', label: 'Équipe et partenaires' }] }, sections[2], sections[3]]
+					? [sections[0], { ...sections[1], sub: [{ href: '/app/tournee', label: 'Semaine et tournées' }, { href: '/app/planning/disponibilites', label: 'Disponibilités' }, { href: '/app/equipe/affectations', label: 'Affectations et offres' }] }]
+					: sections
 	);
 	const primary = $derived(own);
 	const secondary = [
@@ -151,7 +158,17 @@
 	</nav>
 
 	<main id="contenu" tabindex="-1">
-		{@render children()}
+		{#if data.hidden}
+			<section class="panel card hidden-module" aria-labelledby="h-hidden">
+				<h1 id="h-hidden">Cette page n’est pas dans votre profil</h1>
+				<p>
+					« {data.hidden.label} » ne fait pas partie du profil <strong title={data.profileInfo.label}>{data.profileInfo.short}</strong>, alors nous ne l’affichons pas. Rien n’a été supprimé.
+				</p>
+				<p><a class="btn primary" href="/app/profil">Changer de profil</a> <a class="btn ghost" href="/app">Revenir à l’accueil</a></p>
+			</section>
+		{:else}
+			{@render children()}
+		{/if}
 	</main>
 
 	<nav class="tabbar" aria-label="Accès rapide" style="grid-template-columns: repeat({own.length + 1}, 1fr)">
@@ -317,6 +334,9 @@
 	.tabbar,
 	.more {
 		display: none;
+	}
+	.hidden-module {
+		max-width: 40rem;
 	}
 	@media (max-width: 860px) {
 		.shell {

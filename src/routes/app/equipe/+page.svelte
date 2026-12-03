@@ -2,10 +2,14 @@
 	import { untrack } from 'svelte';
 	import MoneyInput from '#lib/components/MoneyInput.svelte';
 	import { formatEur } from '#lib/domain/money.ts';
+	import { page } from '$app/state';
 
-	type Person = { id: number; name: string; kind: string; is_owner: number; hourly_cost_cents: number | null; visit_rate_cents: number | null; coordination_min: number; paid_hours_week: number | null; can_drive: number; skills: string[]; email: string | null; active: number };
+	// renfort: only partners and occasional help; equipe: everyone. Presentation only.
+	const renfort = $derived(page.data.profile === 'renfort');
+
+	type Person = { id: number; name: string; kind: string; is_owner: number; hourly_cost_cents: number | null; visit_rate_cents: number | null; coordination_min: number; paid_hours_week: number | null; can_drive: number; skills: string[]; email: string | null; active: number; occasional: number; hidden_by_switch: number | null };
 	let t = $state.raw<null | { people: Person[]; access: { worker_id: number | null; role: string; email: string; revoked_at: string | null }[]; vehicles: { id: number; name: string; seats: number; cost_per_km_cents: number | null }[]; crews: { id: number; name: string; driver: number | null; members: number[]; vehicleId: number | null }[] }>(null);
-	let form = $state<{ id: number | null; name: string; kind: string; hourly: number | null; rate: number | null; coord: number; paid: number | null; drive: boolean; skills: string }>({ id: null, name: '', kind: 'employee', hourly: null, rate: null, coord: 10, paid: null, drive: true, skills: '' });
+	let form = $state<{ id: number | null; occasional: boolean; name: string; kind: string; hourly: number | null; rate: number | null; coord: number; paid: number | null; drive: boolean; skills: string }>({ id: null, occasional: false, name: '', kind: 'employee', hourly: null, rate: null, coord: 10, paid: null, drive: true, skills: '' });
 	let veh = $state({ name: '', seats: 3, km: null as number | null });
 	let crew = $state({ name: 'Binôme', driver: null as number | null, members: [] as number[], vehicle: null as number | null });
 	let grant = $state<{ workerId: number; email: string; role: string } | null>(null);
@@ -35,14 +39,14 @@
 	}
 	async function savePerson(e: SubmitEvent) {
 		e.preventDefault();
-		const j = await post('/api/team', { kind: 'person', id: form.id, person: { name: form.name, kind: form.kind, hourly_cost_cents: form.hourly, visit_rate_cents: form.rate, coordination_min: Number(form.coord), paid_hours_week: form.paid, can_drive: form.drive, skills: form.skills.split(',').map((s) => s.trim()).filter(Boolean) } });
+		const j = await post('/api/team', { kind: 'person', id: form.id, person: { name: form.name, kind: form.kind, occasional: renfort ? form.kind === 'employee' : form.occasional, hourly_cost_cents: form.hourly, visit_rate_cents: form.rate, coordination_min: Number(form.coord), paid_hours_week: form.paid, can_drive: form.drive, skills: form.skills.split(',').map((s) => s.trim()).filter(Boolean) } });
 		if (j) {
 			msg = 'Fiche enregistrée.';
-			form = { id: null, name: '', kind: 'employee', hourly: null, rate: null, coord: 10, paid: null, drive: true, skills: '' };
+			form = { id: null, occasional: false, name: '', kind: 'employee', hourly: null, rate: null, coord: 10, paid: null, drive: true, skills: '' };
 		}
 	}
 	function edit(p: Person) {
-		form = { id: p.id, name: p.name, kind: p.kind, hourly: p.hourly_cost_cents, rate: p.visit_rate_cents, coord: p.coordination_min, paid: p.paid_hours_week, drive: !!p.can_drive, skills: p.skills.join(', ') };
+		form = { id: p.id, occasional: !!p.occasional, name: p.name, kind: p.kind, hourly: p.hourly_cost_cents, rate: p.visit_rate_cents, coord: p.coordination_min, paid: p.paid_hours_week, drive: !!p.can_drive, skills: p.skills.join(', ') };
 	}
 	async function doGrant() {
 		if (!grant) return;
@@ -55,10 +59,15 @@
 	const access = (id: number) => t?.access.find((a) => a.worker_id === id && !a.revoked_at);
 </script>
 
-<svelte:head><title>Équipe · Prediclean</title></svelte:head>
+<svelte:head><title>{renfort ? 'Partenaires et renforts' : 'Équipe'} · Prediclean</title></svelte:head>
 
-<h1>Équipe et partenaires</h1>
-<p class="muted lead">Les personnes qui font les passages, leurs coûts, les véhicules et les équipes qui roulent ensemble. Les accès sont créés par vous et peuvent être retirés à tout moment ; chacun ne voit que ce qui le concerne.</p>
+{#if renfort}
+	<h1>Partenaires et renforts</h1>
+	<p class="muted lead">Les partenaires à qui vous confiez des passages et les personnes que vous embauchez ponctuellement : comment vous les payez, et leurs accès. Chacun ne voit que ce qui le concerne.</p>
+{:else}
+	<h1>Équipe et partenaires</h1>
+	<p class="muted lead">Les personnes qui font les passages, leurs coûts, les véhicules et les équipes qui roulent ensemble. Les accès sont créés par vous et peuvent être retirés à tout moment ; chacun ne voit que ce qui le concerne.</p>
+{/if}
 {#if err}<p class="notice danger" role="alert">{err}</p>{/if}
 {#if msg}<p class="notice ok" role="status">{msg}</p>{/if}
 {#if secret}
@@ -75,10 +84,10 @@
 			<table class="data">
 				<thead><tr><th>Nom</th><th>Type</th><th class="r">Coût</th><th class="r">Heures payées</th><th>Conduit</th><th>Compétences</th><th>Accès</th><th></th></tr></thead>
 				<tbody>
-					{#each t.people as p (p.id)}
+					{#each t.people.filter((p) => !p.hidden_by_switch && (!renfort || p.is_owner || p.kind === 'subcontractor' || p.occasional)) as p (p.id)}
 						<tr class:inactive={!p.active}>
 							<td>{p.name}</td>
-							<td>{KIND[p.kind] ?? p.kind}</td>
+							<td>{p.kind === 'employee' && p.occasional ? 'Renfort ponctuel' : (KIND[p.kind] ?? p.kind)}</td>
 							<td class="r num">{p.kind === 'subcontractor' ? (p.visit_rate_cents ? `${formatEur(p.visit_rate_cents)} / passage` : '–') : p.hourly_cost_cents ? `${formatEur(p.hourly_cost_cents)} / h` : '–'}</td>
 							<td class="r num">{p.paid_hours_week ?? '–'}</td>
 							<td>{p.can_drive ? 'oui' : 'non'}</td>
@@ -112,7 +121,7 @@
 			<h3>{form.id ? 'Modifier' : 'Ajouter'} une personne</h3>
 			<div class="grid-2">
 				<div class="field"><label for="p-n">Nom</label><input id="p-n" type="text" required bind:value={form.name} /></div>
-				<div class="field"><label for="p-k">Type</label><select id="p-k" bind:value={form.kind}><option value="employee">Salarié</option><option value="subcontractor">Partenaire (sous-traitant)</option></select></div>
+				<div class="field"><label for="p-k">Type</label><select id="p-k" bind:value={form.kind}><option value="employee">{renfort ? 'Renfort ponctuel (salarié)' : 'Salarié'}</option><option value="subcontractor">Partenaire (sous-traitant)</option></select></div>
 				{#if form.kind === 'employee'}
 					<MoneyInput id="p-h" label="Coût horaire chargé" unit="€ / h" bind:cents={form.hourly} hint="Salaire + charges patronales, par heure payée" />
 					<div class="field"><label for="p-ph">Heures payées par semaine</label><input id="p-ph" type="number" min="0" max="48" step="0.5" bind:value={form.paid} /></div>

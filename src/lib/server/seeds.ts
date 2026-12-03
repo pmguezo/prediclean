@@ -24,8 +24,8 @@ export function seedFictionalWeek(b: number, today: ISODate = todayParis()) {
 			{ weekday: 1, intervals: [{ start: 360, end: 540 }, { start: 1020, end: 1200 }] },
 			...[2, 3, 4, 5].map((weekday) => ({ weekday, intervals: [{ start: 420, end: 1110 }], breaks: [{ label: 'Déjeuner', start: 720, end: 840, duration: 45 }] }))
 		]);
-		const lina = Number(run(`INSERT INTO worker (business_id, name, is_owner, kind, hourly_cost_cents, paid_hours_week, can_drive) VALUES (?, 'Lina (exemple)', 0, 'employee', 2050, 24, 1)`, b).lastInsertRowid);
-		const yanis = Number(run(`INSERT INTO worker (business_id, name, is_owner, kind, hourly_cost_cents, paid_hours_week, can_drive) VALUES (?, 'Yanis (exemple)', 0, 'employee', 1980, 24, 0)`, b).lastInsertRowid);
+		const lina = Number(run(`INSERT INTO worker (business_id, name, is_owner, kind, hourly_cost_cents, paid_hours_week, can_drive, occasional) VALUES (?, 'Lina (exemple)', 0, 'employee', 2050, 24, 1, 1)`, b).lastInsertRowid);
+		const yanis = Number(run(`INSERT INTO worker (business_id, name, is_owner, kind, hourly_cost_cents, paid_hours_week, can_drive, occasional) VALUES (?, 'Yanis (exemple)', 0, 'employee', 1980, 24, 0, 1)`, b).lastInsertRowid);
 		run(`INSERT INTO worker (business_id, name, is_owner, kind, visit_rate_cents, coordination_min) VALUES (?, 'Propreté Partenaire (exemple)', 0, 'subcontractor', 4800, 10)`, b);
 		for (const w of [lina, yanis]) setWeeklyPattern(b, w, '2000-01-01', [2, 3, 4, 5].map((weekday) => ({ weekday, intervals: [{ start: 420, end: 780 }] })));
 		const van = Number(run(`INSERT INTO vehicle (business_id, name, cost_per_km_cents, seats) VALUES (?, 'Utilitaire (exemple)', 45, 3)`, b).lastInsertRowid);

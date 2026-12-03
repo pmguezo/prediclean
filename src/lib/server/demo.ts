@@ -17,7 +17,8 @@ export function ensureDemoWorkspace(userId: string): number {
 		return existing.id;
 	}
 	return tx(() => {
-		const b = run(`INSERT INTO business (name, is_demo) VALUES ('Tournée d''exemple', 1)`).lastInsertRowid as number;
+		const b = run(`INSERT INTO business (name, is_demo, profile, profile_status) VALUES ('Tournée d''exemple', 1, 'renfort', 'confirmed')`).lastInsertRowid as number;
+		run(`INSERT INTO profile_version (business_id, effective_from, profile, source, reason) VALUES (?, '2000-01-01', 'renfort', 'exemple', 'Espace d’exemple')`, b);
 		run(`INSERT INTO membership (user_id, business_id, role) VALUES (?, ?, 'owner')`, userId, b);
 		run(`INSERT INTO worker (business_id, name, is_owner) VALUES (?, 'Camille (exemple)', 1)`, b);
 		run(
@@ -40,7 +41,8 @@ export function ensureTeamDemoWorkspace(userId: string): number {
 	);
 	if (existing) return existing.id;
 	const b = tx(() => {
-		const id = run(`INSERT INTO business (name, is_demo) VALUES ('Entreprise exemple (20 personnes)', 2)`).lastInsertRowid as number;
+		const id = run(`INSERT INTO business (name, is_demo, profile, profile_status) VALUES ('Entreprise exemple (20 personnes)', 2, 'equipe', 'confirmed')`).lastInsertRowid as number;
+			run(`INSERT INTO profile_version (business_id, effective_from, profile, source, reason) VALUES (?, '2000-01-01', 'equipe', 'exemple', 'Espace d’exemple')`, id);
 		run(`INSERT INTO worker (business_id, name, is_owner, kind) VALUES (?, 'Dirigeant (exemple)', 1, 'owner')`, id);
 		const w = one<{ id: number }>(`SELECT id FROM worker WHERE business_id = ?`, id)!.id;
 		run(`INSERT INTO membership (user_id, business_id, role, worker_id) VALUES (?, ?, 'owner', ?)`, userId, id, w);

@@ -12,6 +12,9 @@ declare global {
 			role: 'owner' | 'planner' | 'employee' | 'subcontractor';
 			/** the person (worker row) this user is, in the current workspace */
 			workerId: number | null;
+			/** profile of the current workspace (presentation and defaults only, never security) */
+			profile: import('#lib/domain/profiles.ts').BusinessProfile;
+			profileStatus: 'unset' | 'proposed' | 'confirmed';
 		}
 		interface Error {
 			message: string;
