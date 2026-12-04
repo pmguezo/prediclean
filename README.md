@@ -20,7 +20,7 @@ Live preview: `https://prediclean.51-38-82-232.sslip.io` (private app behind log
 | Base Sirene stock (INSEE), parquet | regional establishment index + linked syndics anywhere in France | Licence Ouverte 2.0; only `statutDiffusion = O` is indexed |
 | API Recherche d'entreprises | interactive name lookup, company figures (fiscal year shown) | Licence Ouverte, 7 req/s (we use ≤ 2 req/s), cached 30 days |
 | IGN Géoplateforme | geocoding, car routing (`bdtopo-osrm`), isochrones (`bdtopo-valhalla`), Plan IGN tiles | Etalab 2.0, no key; 10 req/s routing, 5 req/s isochrone (we use ≤ 5 and ≤ 2) |
-| OpenRouter (optional) | 3 assisted actions | only approved `:free` Nemotron variants, price re-checked before each call, `max_price` 0 |
+| OpenRouter (optional) | 4 assisted actions (schedule from a brief, pasted list → import rows, supplies, prospect e-mail) | `AI_MODELS` (default Claude Haiku 5.5, GPT-6 Luna fallback), price re-checked hourly and pinned with `max_price`, monthly cap `AI_MONTHLY_CAP_CENTS` (default 2 €) |
 
 Activity-code → category mapping is versioned in `src/lib/domain/categories.ts`.
 

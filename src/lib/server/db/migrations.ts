@@ -1072,5 +1072,15 @@ UPDATE business SET
 WHERE is_demo = 0 AND id IN (SELECT business_id FROM settings WHERE onboarded = 1);
 CREATE TRIGGER pv_profile_ins AFTER INSERT ON profile_version BEGIN UPDATE business SET plan_version = plan_version + 1 WHERE id = NEW.business_id; END;
 `
+	},
+	{
+		id: 16,
+		name: 'AI spend tracking: token usage and cost per call',
+		sql: `
+ALTER TABLE ai_log ADD COLUMN tokens_in INTEGER;
+ALTER TABLE ai_log ADD COLUMN tokens_out INTEGER;
+ALTER TABLE ai_log ADD COLUMN cost_microusd INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX ai_log_at ON ai_log(at);
+`
 	}
 ];
