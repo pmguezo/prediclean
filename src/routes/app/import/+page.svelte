@@ -30,6 +30,49 @@
 	let msg = $state('');
 	let err = $state('');
 
+	function loadRows(h: string[], data: Record<string, string>[]) {
+		headers = h;
+		rows = data.slice(0, 300);
+		const m: Record<string, Target> = {};
+		const used = new Set<Target>();
+		for (const x of headers) {
+			const t = TARGETS.find((y) => !used.has(y.key) && y.guess.test(x));
+			m[x] = t?.key ?? '';
+			if (t) used.add(t.key);
+		}
+		mapping = m;
+	}
+
+	// Pasted free text (e-mail, PDF copy) structured by the AI assistant, then the same preview and checks as a CSV.
+	let pasted = $state('');
+	let aiBusy = $state(false);
+	let aiNote = $state('');
+	async function structure() {
+		aiBusy = true;
+		aiNote = '';
+		err = '';
+		checked = null;
+		try {
+			const res = await fetch('/api/ai/import', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: pasted }) });
+			const j = await res.json();
+			if (!res.ok) {
+				err = j.unavailable ?? j.message ?? 'Échec de l’assistance.';
+				return;
+			}
+			if (!j.rows.length) {
+				err = 'Aucun site reconnu dans ce texte.';
+				return;
+			}
+			fileName = 'Texte collé';
+			loadRows(j.columns, j.rows);
+			aiNote = `${j.rows.length} site(s) repérés par l’assistance (${j.model}). Relisez chaque ligne : les cases vides sont des informations absentes du texte, à compléter après l’import.`;
+		} catch {
+			err = 'Assistance injoignable. Réessayez ou passez par un fichier CSV.';
+		} finally {
+			aiBusy = false;
+		}
+	}
+
 	function onFile(e: Event) {
 		const f = (e.target as HTMLInputElement).files?.[0];
 		if (!f) return;
@@ -40,16 +83,7 @@
 			skipEmptyLines: true,
 			transformHeader: (h) => h.trim(),
 			complete: (res) => {
-				headers = res.meta.fields ?? [];
-				rows = res.data.slice(0, 300);
-				const m: Record<string, Target> = {};
-				const used = new Set<Target>();
-				for (const h of headers) {
-					const t = TARGETS.find((x) => !used.has(x.key) && x.guess.test(h));
-					m[h] = t?.key ?? '';
-					if (t) used.add(t.key);
-				}
-				mapping = m;
+				loadRows(res.meta.fields ?? [], res.data);
 				err = res.data.length > 300 ? 'Seules les 300 premières lignes sont prises en compte.' : '';
 			},
 			error: () => (err = 'Fichier illisible : enregistrez-le au format CSV (séparateur virgule ou point-virgule).')
@@ -185,7 +219,18 @@
 	<label class="btn" for="csv">Choisir un fichier CSV</label>
 	<input id="csv" type="file" accept=".csv,text/csv" class="visually-hidden" onchange={onFile} />
 	{#if fileName}<span class="small">{fileName} : {rows.length} ligne(s)</span>{/if}
+	<details class="paste">
+		<summary>Pas de tableau ? Collez plutôt une liste (e-mail, PDF, notes)</summary>
+		<p class="small muted">
+			L’assistance IA range le texte en colonnes, puis vous vérifiez l’aperçu comme pour un fichier. Les e-mails et téléphones sont retirés avant l’envoi ; les noms et adresses
+			des sites sont envoyés au modèle pour être lus. Rien n’est importé sans votre validation.
+		</p>
+		<label for="paste-text" class="visually-hidden">Texte à structurer</label>
+		<textarea id="paste-text" rows="8" maxlength="12000" bind:value={pasted} placeholder="Ex. : Résidence Les Tilleuls, 1 rue …, 44000 Nantes : jeudi 8 h, 1 h, 52 € HT le passage"></textarea>
+		<button class="btn" type="button" onclick={structure} disabled={aiBusy || !pasted.trim()}>{aiBusy ? 'Lecture en cours…' : 'Ranger en colonnes avec l’IA'}</button>
+	</details>
 </section>
+{#if aiNote}<p class="notice small" role="status">{aiNote}</p>{/if}
 
 {#if headers.length}
 	<section class="panel block">
@@ -258,5 +303,16 @@
 	}
 	tr.dup td {
 		opacity: 0.6;
+	}
+	.paste {
+		margin-top: 0.8rem;
+	}
+	.paste summary {
+		cursor: pointer;
+		font-weight: 500;
+	}
+	.paste textarea {
+		width: 100%;
+		margin: 0.4rem 0;
 	}
 </style>

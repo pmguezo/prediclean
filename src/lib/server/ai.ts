@@ -1,14 +1,27 @@
 // Optional assisted actions through OpenRouter, server-side only.
-// - Only explicitly approved zero-priced model variants; pricing is re-checked against
-//   OpenRouter's public model list before every call and the request carries
-//   provider.max_price = 0, so a paid fallback is impossible.
-// - Minimal, anonymous inputs: no contact names, e-mails, phone numbers or client addresses.
+// - Models come from AI_MODELS (first = preferred, the next ones are fallbacks). Their
+//   price is read from OpenRouter's public model list (cached 1 h) and every request
+//   carries provider.max_price at that price, so a pricier provider route is refused.
+// - Spend is capped per calendar month (AI_MONTHLY_CAP_CENTS, default 200 = 2 €; dollars
+//   are counted 1:1 as euros, which over-counts). Set the same limit on the key itself in
+//   OpenRouter as the hard stop: this counter only sees this server's calls.
+// - Minimal inputs: e-mails, phone numbers and SIRET-like numbers are stripped.
 // - Every output is validated and shown for review; nothing is saved automatically.
 import crypto from 'node:crypto';
 import { getDb, one, run } from './db/index.ts';
 
-export const APPROVED_FREE_MODELS = ['nvidia/nemotron-3.5-super-vl:free', 'nvidia/nemotron-3-ultra-550b-a55b:free'];
+export const DEFAULT_MODELS = ['anthropic/claude-haiku-5.5', 'openai/gpt-6-luna'];
 const API = 'https://openrouter.ai/api/v1';
+const MAX_TOKENS = 1500;
+
+export function configuredModels(): string[] {
+	const list = (process.env.AI_MODELS ?? '').split(',').map((m) => m.trim()).filter(Boolean);
+	return list.length ? list : DEFAULT_MODELS;
+}
+export function monthlyCapCents(): number {
+	const n = Number(process.env.AI_MONTHLY_CAP_CENTS);
+	return Number.isFinite(n) && n >= 0 && process.env.AI_MONTHLY_CAP_CENTS !== '' && process.env.AI_MONTHLY_CAP_CENTS !== undefined ? Math.round(n) : 200;
+}
 
 function encKey(): Buffer | null {
 	const k = process.env.APP_ENCRYPTION_KEY;
@@ -66,23 +79,49 @@ export function keyStatus(b: number): { configured: boolean; source: 'workspace'
 	return { configured: false, source: null, updatedAt: null };
 }
 
-let priceCache: { at: number; free: Set<string>; structured: Set<string> } | null = null;
-export async function freeApprovedModels(): Promise<string[]> {
-	if (!priceCache || Date.now() - priceCache.at > 3600_000) {
+export type ModelInfo = { id: string; promptPerToken: number; completionPerToken: number; requestPrice: number; structured: boolean };
+let modelCache: { at: number; models: Map<string, ModelInfo> } | null = null;
+/** Configured models that OpenRouter lists today, with their current price. */
+export async function availableModels(): Promise<ModelInfo[]> {
+	if (!modelCache || Date.now() - modelCache.at > 3600_000) {
 		const res = await fetch(`${API}/models`, { signal: AbortSignal.timeout(8000) });
 		if (!res.ok) throw new Error(`liste des modèles indisponible (HTTP ${res.status})`);
-		const json = (await res.json()) as { data: { id: string; pricing: Record<string, string>; supported_parameters?: string[] }[] };
-		const free = new Set(
-			json.data.filter((m) => Object.values(m.pricing ?? {}).every((v) => v === '0' || v === '0.0' || Number(v) === 0)).map((m) => m.id)
-		);
-		// Some free variants (e.g. nemotron-3-ultra:free) do not accept strict json_schema output.
-		const structured = new Set(json.data.filter((m) => m.supported_parameters?.includes('structured_outputs')).map((m) => m.id));
-		priceCache = { at: Date.now(), free, structured };
+		const json = (await res.json()) as { data: { id: string; pricing?: Record<string, string>; supported_parameters?: string[] }[] };
+		const models = new Map<string, ModelInfo>();
+		for (const m of json.data) {
+			const p = m.pricing ?? {};
+			models.set(m.id, {
+				id: m.id,
+				promptPerToken: Number(p.prompt ?? 0) || 0,
+				completionPerToken: Number(p.completion ?? 0) || 0,
+				requestPrice: Number(p.request ?? 0) || 0,
+				// Some models (e.g. several :free variants) do not accept strict json_schema output.
+				structured: !!m.supported_parameters?.includes('structured_outputs')
+			});
+		}
+		modelCache = { at: Date.now(), models };
 	}
-	return APPROVED_FREE_MODELS.filter((m) => priceCache!.free.has(m));
+	return configuredModels().flatMap((id) => modelCache!.models.get(id) ?? []);
+}
+
+/** This server's AI spend for the current calendar month (UTC), in micro-dollars. */
+export function monthSpentMicroUsd(): number {
+	return one<{ s: number }>(`SELECT COALESCE(SUM(cost_microusd), 0) AS s FROM ai_log WHERE at >= strftime('%Y-%m-01', 'now')`)?.s ?? 0;
+}
+export function spendStatus() {
+	return { spentCents: Math.ceil(monthSpentMicroUsd() / 10_000), capCents: monthlyCapCents() };
 }
 
 export class AiUnavailable extends Error {}
+
+/** Remove e-mails, phone numbers and SIRET-like numbers from free text. */
+export function redact(text: string, max = 4000): string {
+	return text
+		.replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, '[e-mail retiré]')
+		.replace(/(?:\+33\s?|0)[1-9](?:[\s.-]?\d{2}){4}/g, '[téléphone retiré]')
+		.replace(/\b\d{9}(\d{5})?\b/g, '[numéro retiré]')
+		.slice(0, max);
+}
 
 /** Parse a model reply as one JSON object, tolerating code fences or a short preamble. */
 export function parseJsonReply(content: string): unknown {
@@ -97,77 +136,112 @@ export function parseJsonReply(content: string): unknown {
 	}
 }
 
-/** Remove e-mails, phone numbers and SIRET-like numbers from free text. */
-export function redact(text: string): string {
-	return text
-		.replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, '[e-mail retiré]')
-		.replace(/(?:\+33\s?|0)[1-9](?:[\s.-]?\d{2}){4}/g, '[téléphone retiré]')
-		.replace(/\b\d{9}(\d{5})?\b/g, '[numéro retiré]')
-		.slice(0, 4000);
+const costMicro = (m: ModelInfo, tin: number, tout: number) => Math.ceil((m.promptPerToken * tin + m.completionPerToken * tout + m.requestPrice) * 1e6);
+
+function log(b: number, action: string, model: string, ok: boolean, error: string | null, tin = 0, tout = 0, cost = 0) {
+	run(
+		`INSERT INTO ai_log (business_id, action, model, ok, error, tokens_in, tokens_out, cost_microusd) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		b,
+		action,
+		model,
+		ok ? 1 : 0,
+		error,
+		tin || null,
+		tout || null,
+		cost
+	);
 }
 
-async function complete(b: number, action: string, system: string, user: string, schema: Record<string, unknown>): Promise<{ data: unknown; model: string }> {
+async function complete(
+	b: number,
+	action: string,
+	system: string,
+	user: string,
+	schema: Record<string, unknown>,
+	maxTokens = MAX_TOKENS
+): Promise<{ data: unknown; model: string }> {
 	if (process.env.PROVIDERS_OFFLINE === '1') throw new AiUnavailable('Assistance indisponible (mode hors ligne).');
 	const key = loadKey(b);
 	if (!key) throw new AiUnavailable('Aucune clé OpenRouter : l’assistance IA est désactivée. Tout reste faisable à la main.');
-	let models: string[];
+	let models: ModelInfo[];
 	try {
-		models = await freeApprovedModels();
+		models = await availableModels();
 	} catch (e) {
-		throw new AiUnavailable(`Impossible de vérifier que le modèle est gratuit (${(e as Error).message}) : appel annulé.`);
+		throw new AiUnavailable(`Impossible de vérifier le prix du modèle (${(e as Error).message}) : appel annulé.`);
 	}
-	if (models.length === 0) throw new AiUnavailable('Aucun modèle gratuit approuvé n’est disponible aujourd’hui : appel annulé (jamais de modèle payant).');
+	if (models.length === 0) throw new AiUnavailable('Aucun des modèles configurés n’est proposé par OpenRouter aujourd’hui : appel annulé.');
+	const capMicro = monthlyCapCents() * 10_000;
+	// rough upper bound for this call: ~3 chars per token for French, plus the schema
+	const estIn = Math.ceil((system.length + user.length + JSON.stringify(schema).length) / 3);
 	let lastErr = '';
-	for (const model of models) {
-		const strict = priceCache?.structured.has(model) ?? false;
+	for (const m of models) {
+		const worst = costMicro(m, estIn, maxTokens);
+		if (monthSpentMicroUsd() + worst > capMicro) {
+			throw new AiUnavailable(`Plafond mensuel de l’assistance IA atteint (${(monthlyCapCents() / 100).toFixed(2).replace('.', ',')} €) : continuez à la main jusqu’au mois prochain.`);
+		}
 		const base = {
-			model,
-			provider: { allow_fallbacks: false, max_price: { prompt: 0, completion: 0, request: 0, image: 0 }, data_collection: allowDataCollection(b) ? 'allow' : 'deny' },
+			model: m.id,
+			provider: {
+				allow_fallbacks: true,
+				data_collection: allowDataCollection(b) ? 'allow' : 'deny',
+				// never pay more than the listed price ($ per million tokens)
+				max_price: { prompt: m.promptPerToken * 1e6, completion: m.completionPerToken * 1e6 }
+			},
 			temperature: 0.2,
-			max_tokens: 1200
+			max_tokens: maxTokens,
+			usage: { include: true }
 		};
 		const msgUser = { role: 'user', content: user };
+		const body = m.structured
+			? { ...base, messages: [{ role: 'system', content: system }, msgUser], response_format: { type: 'json_schema', json_schema: { name: action, strict: true, schema } } }
+			: {
+					...base,
+					messages: [{ role: 'system', content: `${system}\nRéponds uniquement par un objet JSON conforme à ce schéma, sans texte autour :\n${JSON.stringify(schema)}` }, msgUser],
+					response_format: { type: 'json_object' }
+				};
 		try {
 			const res = await fetch(`${API}/chat/completions`, {
 				method: 'POST',
 				signal: AbortSignal.timeout(45000),
-				headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', 'x-title': 'Prediclean pilot' },
-				body: JSON.stringify(
-					strict
-						? { ...base, messages: [{ role: 'system', content: system }, msgUser], response_format: { type: 'json_schema', json_schema: { name: action, strict: true, schema } } }
-						: {
-								...base,
-								messages: [
-									{ role: 'system', content: `${system}\nRéponds uniquement par un objet JSON conforme à ce schéma, sans texte autour :\n${JSON.stringify(schema)}` },
-									msgUser
-								],
-								response_format: { type: 'json_object' }
-							}
-				)
+				headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', 'x-title': 'Prediclean', 'http-referer': 'https://prediclean.com' },
+				body: JSON.stringify(body)
 			});
-			if (res.status === 429) {
-				lastErr = 'quota gratuit épuisé pour le moment';
-				continue;
+			if (res.status === 402) {
+				log(b, action, m.id, false, 'HTTP 402');
+				throw new AiUnavailable('Crédit OpenRouter épuisé ou limite de la clé atteinte : continuez à la main.');
 			}
-			if (res.status === 402) throw new AiUnavailable('OpenRouter demande un paiement : appel refusé.');
+			if (res.status === 401) {
+				log(b, action, m.id, false, 'HTTP 401');
+				throw new AiUnavailable('Clé OpenRouter refusée : vérifiez-la dans les réglages.');
+			}
 			if (!res.ok) {
-				const t = (await res.text()).slice(0, 300);
-				lastErr = /data policy|data_collection/i.test(t)
-					? 'le modèle gratuit exige d’autoriser l’usage des données envoyées (option dans les réglages)'
-					: `HTTP ${res.status}`;
+				lastErr = res.status === 429 ? 'trop de demandes, réessayez dans une minute' : `HTTP ${res.status}`;
 				continue;
 			}
-			const json = (await res.json()) as { choices?: { message?: { content?: string } }[] };
+			const json = (await res.json()) as {
+				choices?: { message?: { content?: string }; finish_reason?: string }[];
+				usage?: { prompt_tokens?: number; completion_tokens?: number; cost?: number };
+			};
+			const tin = json.usage?.prompt_tokens ?? estIn;
+			const tout = json.usage?.completion_tokens ?? maxTokens;
+			const cost = typeof json.usage?.cost === 'number' ? Math.ceil(json.usage.cost * 1e6) : costMicro(m, tin, tout);
 			const content = json.choices?.[0]?.message?.content ?? '';
-			const data = parseJsonReply(content);
-			run(`INSERT INTO ai_log (business_id, action, model, ok) VALUES (?, ?, ?, 1)`, b, action, model);
-			return { data, model };
+			let data: unknown;
+			try {
+				data = parseJsonReply(content);
+			} catch {
+				log(b, action, m.id, false, json.choices?.[0]?.finish_reason === 'length' ? 'réponse tronquée' : 'réponse non JSON', tin, tout, cost);
+				lastErr = 'réponse illisible';
+				continue;
+			}
+			log(b, action, m.id, true, null, tin, tout, cost);
+			return { data, model: m.id };
 		} catch (e) {
 			if (e instanceof AiUnavailable) throw e;
-			lastErr = (e as Error).message;
+			lastErr = (e as Error).name === 'TimeoutError' ? 'délai dépassé' : (e as Error).message;
 		}
 	}
-	run(`INSERT INTO ai_log (business_id, action, model, ok, error) VALUES (?, ?, ?, 0, ?)`, b, action, models.join(','), lastErr.slice(0, 200));
+	log(b, action, models.map((m) => m.id).join(','), false, lastErr.slice(0, 200));
 	throw new AiUnavailable(`Assistance indisponible (${lastErr}). Continuez à la main.`);
 }
 
@@ -299,4 +373,65 @@ export async function draftEmail(b: number, input: { template: { subject: string
 	const allowed = new Set(['destinataire', 'immeuble', 'adresse_site', 'ville', 'jour', 'creneau', 'prix', 'mon_nom', 'mon_entreprise', 'mon_telephone']);
 	const unknown = [...(subject + body).matchAll(/\{\{\s*([a-z_]+)\s*\}\}/g)].map((m) => m[1]).filter((k) => !allowed.has(k));
 	return { model, subject, body, unknownPlaceholders: [...new Set(unknown)], optOutKept: /(ne plus|stop|plus recevoir|plus être contacté)/i.test(body) };
+}
+
+/** 4. Turn a pasted free-form client list (e-mail, PDF copy, messy table) into import rows. */
+export const IMPORT_COLUMNS = ['Client', 'Type', 'Nom du site', 'Adresse', 'Code postal', 'Ville', 'Jours', 'Heure', 'Durée', 'Prix HT', 'Facturation', 'Début', 'Fin'] as const;
+export async function structureImport(b: number, text: string) {
+	const fields: Record<string, string> = {
+		client: 'nom du client (syndic, entreprise, copropriété)',
+		type: 'syndic ou entreprise',
+		nom_site: 'nom de l’immeuble, de la résidence ou des bureaux',
+		adresse: 'numéro et rue',
+		code_postal: '5 chiffres',
+		ville: '',
+		jours: 'jours de passage en toutes lettres, séparés par des virgules (ex. « lundi, jeudi »)',
+		heure: 'HH:MM',
+		duree: 'durée d’un passage, ex. « 45 min » ou « 1 h 30 »',
+		prix_ht: 'montant HT en euros, chiffres seulement',
+		facturation: 'passage, heure ou mois',
+		debut: 'AAAA-MM-JJ',
+		fin: 'AAAA-MM-JJ'
+	};
+	const keys = Object.keys(fields);
+	const schema = {
+		type: 'object',
+		additionalProperties: false,
+		required: ['lignes'],
+		properties: {
+			lignes: {
+				type: 'array',
+				items: {
+					type: 'object',
+					additionalProperties: false,
+					required: keys,
+					properties: Object.fromEntries(keys.map((k) => [k, { type: ['string', 'null'], ...(fields[k] ? { description: fields[k] } : {}) }]))
+				}
+			}
+		}
+	};
+	const { data, model } = await complete(
+		b,
+		'structure_import',
+		'Tu aides une personne qui fait du ménage professionnel à reprendre sa liste de clients. Le texte collé peut venir d’un e-mail, d’un PDF ou d’un tableau mal formé. ' +
+			'Produis une ligne par site nettoyé (un même client peut avoir plusieurs sites). Recopie uniquement ce qui est écrit : si une information manque ou est ambiguë, mets null, ' +
+			'ne complète jamais une adresse, un code postal ou un prix de toi-même. Convertis seulement les formats (jours en toutes lettres, heures en HH:MM, dates en AAAA-MM-JJ, montants HT sans symbole). ' +
+			'Si un montant est indiqué TTC, mets null dans prix_ht. Réponds en JSON.',
+		redact(text, 12000),
+		schema,
+		8000
+	);
+	const clean = (v: unknown, max = 200) => (v === null || v === undefined ? '' : String(v).replace(/[\r\n;]+/g, ' ').trim().slice(0, max));
+	const rows = ((data as { lignes?: unknown[] }).lignes ?? []).slice(0, 300).map((l) => {
+		const x = (l ?? {}) as Record<string, unknown>;
+		const row: Record<string, string> = {};
+		keys.forEach((k, i) => (row[IMPORT_COLUMNS[i]] = clean(x[k])));
+		// format guards: drop values that do not match what the importer expects
+		if (row['Code postal'] && !/^\d{5}$/.test(row['Code postal'])) row['Code postal'] = '';
+		if (row['Heure'] && !/^\d{1,2}:\d{2}$/.test(row['Heure'])) row['Heure'] = '';
+		for (const d of ['Début', 'Fin']) if (row[d] && !/^\d{4}-\d{2}-\d{2}$/.test(row[d])) row[d] = '';
+		if (row['Prix HT'] && !/^\d+(?:[.,]\d{1,2})?$/.test(row['Prix HT']) && !/^gratuit$/i.test(row['Prix HT'])) row['Prix HT'] = '';
+		return row;
+	});
+	return { model, columns: [...IMPORT_COLUMNS], rows: rows.filter((r) => Object.values(r).some(Boolean)) };
 }
