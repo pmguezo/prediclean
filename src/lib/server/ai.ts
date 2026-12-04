@@ -189,6 +189,8 @@ async function complete(
 			},
 			temperature: 0.2,
 			max_tokens: maxTokens,
+			// extraction and rewording need no hidden reasoning; it would only cost output tokens
+			reasoning: { enabled: false },
 			usage: { include: true }
 		};
 		const msgUser = { role: 'user', content: user };
@@ -206,8 +208,8 @@ async function complete(
 				headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', 'x-title': 'Prediclean', 'http-referer': 'https://prediclean.com' },
 				body: JSON.stringify(body)
 			});
-			if (res.status === 402) {
-				log(b, action, m.id, false, 'HTTP 402');
+			if (res.status === 402 || res.status === 403) {
+				log(b, action, m.id, false, `HTTP ${res.status}`);
 				throw new AiUnavailable('Crédit OpenRouter épuisé ou limite de la clé atteinte : continuez à la main.');
 			}
 			if (res.status === 401) {
