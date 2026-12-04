@@ -319,7 +319,7 @@
 				<div class="panel nofit" role="alert">
 					<h2>Aucun créneau ne convient</h2>
 					{#each sim.noFit.slice(0, 5) as n, i (i)}
-						<p>{#if n.date}<strong class="cap">{formatDateFr(n.date)}</strong> : {/if}{n.message}</p>
+						<p>{#if n.date}<strong class="cap">{formatDateFr(n.date)}</strong> :{' '}{/if}{n.message}</p>
 					{/each}
 					<p class="small">Essayez d’élargir le créneau d’accès, de raccourcir la durée, de choisir une autre semaine ou de modifier vos horaires dans les réglages.</p>
 				</div>
@@ -355,7 +355,7 @@
 						</ul>
 					</details>
 				{/if}
-				<p class="small muted">{sim.considered} emplacements testés dans vos journées. {#if sim.skippedDays.length > 0} Jours écartés : {sim.skippedDays.map((d) => `${d.date} (${d.reason})`).join(', ')}.{/if}</p>
+				<p class="small muted">{sim.considered} emplacements testés dans vos journées. {#if sim.skippedDays.length > 0}{' '}Jours écartés : {sim.skippedDays.map((d) => `${d.date} (${d.reason})`).join(', ')}.{/if}</p>
 
 				{#if selected}
 					<div class="panel map-wrap">

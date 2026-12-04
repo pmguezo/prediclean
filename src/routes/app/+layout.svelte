@@ -73,6 +73,11 @@
 		{ href: '/app', label: 'Vue d’ensemble' },
 		{ href: '/app/reglages', label: 'Réglages' }
 	];
+	// within a section, only the most specific sub-page is current (/app/equipe must not light up on /app/equipe/affectations)
+	function subActive(subs: { href: string }[], href: string) {
+		const best = subs.filter((s) => active(s.href)).sort((a, b) => b.href.length - a.href.length)[0];
+		return best?.href === href;
+	}
 	function sectionActive(sct: (typeof sections)[number]) {
 		const p = page.url.pathname;
 		return sct.match.some((m) => p === m || p.startsWith(m + '/'));
@@ -160,7 +165,7 @@
 					</a>
 					{#if item.sub.length && sectionActive(item)}
 						<ul class="sub">
-							{#each item.sub as sub (sub.href)}<li><a href={sub.href} aria-current={active(sub.href) ? 'page' : undefined}>{sub.label}</a></li>{/each}
+							{#each item.sub as sub (sub.href)}<li><a href={sub.href} aria-current={subActive(item.sub, sub.href) ? 'page' : undefined}>{sub.label}</a></li>{/each}
 						</ul>
 					{/if}
 				</li>
@@ -310,7 +315,7 @@
 		margin: 0;
 		padding: 0;
 	}
-	.primary a {
+	.primary > li > a {
 		display: flex;
 		align-items: center;
 		gap: 0.6rem;
@@ -322,10 +327,10 @@
 		margin-bottom: 0.3rem;
 		border: 1px solid var(--line);
 	}
-	.primary a:hover {
+	.primary > li > a:hover {
 		background: var(--surface-2);
 	}
-	.primary a[aria-current='page'] {
+	.primary > li > a[aria-current='page'] {
 		background: var(--eau);
 		border-color: var(--eau);
 		color: #fff;
@@ -387,7 +392,7 @@
 	}
 	@media (max-width: 860px) {
 		.shell {
-			grid-template-columns: 1fr;
+			grid-template-columns: minmax(0, 1fr);
 			grid-template-areas: 'top' 'main';
 			padding-bottom: 4.6rem;
 		}
@@ -459,6 +464,17 @@
 			padding: 0.75rem;
 			color: var(--ink);
 			text-decoration: none;
+		}
+		.top {
+			/* the tab bar handles navigation on a phone: let the header scroll away */
+			position: static;
+			flex-wrap: wrap;
+			row-gap: 0.3rem;
+			padding: 0.4rem 0.75rem;
+		}
+		.top-actions {
+			flex-wrap: wrap;
+			justify-content: flex-end;
 		}
 		.top-actions .btn {
 			padding: 0.2rem 0.5rem;

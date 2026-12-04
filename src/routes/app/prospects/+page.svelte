@@ -54,7 +54,7 @@
 							</form>
 						{:else}
 							<p class="small">
-								{#if p.next_action}{p.next_action}{#if p.next_action_date} · <span class:late={p.next_action_date < today}>{formatDateFr(p.next_action_date, { day: 'numeric', month: 'short' })}</span>{/if}{:else}<span class="muted">pas de prochaine action</span>{/if}
+								{#if p.next_action}{p.next_action}{#if p.next_action_date}{' '}· <span class:late={p.next_action_date < today}>{formatDateFr(p.next_action_date, { day: 'numeric', month: 'short' })}</span>{/if}{:else}<span class="muted">pas de prochaine action</span>{/if}
 								<button class="linklike" onclick={() => (editing = { id: p.id, action: p.next_action ?? '', date: p.next_action_date ?? '' })}>modifier</button>
 							</p>
 						{/if}
@@ -89,6 +89,7 @@
 <style>
 	.bar { display: flex; gap: 0.8rem; align-items: center; flex-wrap: wrap; }
 	.bar h1 { margin: 0; }
+	.bar > a.btn { margin-left: auto; }
 	.seg [aria-pressed='true'] { background: var(--ink); color: #fff; }
 	.due { margin-top: 1rem; border-left: 5px solid var(--marker); }
 	.pipe { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 0.8rem; margin-top: 1rem; align-items: start; }

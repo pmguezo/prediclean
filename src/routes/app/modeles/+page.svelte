@@ -43,7 +43,7 @@
 	</div>
 	<button class="btn primary" type="submit">Enregistrer</button>
 </form>
-<p class="small muted" style="margin-top:1rem">Champs disponibles : {#each data.placeholders as p (p.key)}<code>{`{{${p.key}}}`}</code> ({p.label}) · {/each}</p>
+<p class="small muted" style="margin-top:1rem">Champs disponibles : {#each data.placeholders as p (p.key)}<code>{`{{${p.key}}}`}</code> ({p.label}) ·{' '}{/each}</p>
 {#each edits as t, i (i)}
 	{@const vals = { ...SAMPLE[sample], mon_nom: sender.name || null, mon_entreprise: sender.company || null, mon_telephone: sender.phone || null }}
 	{@const subj = fillTemplate(t.subject, vals)}

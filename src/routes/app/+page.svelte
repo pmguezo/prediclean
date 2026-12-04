@@ -47,7 +47,7 @@
 <section class="days">
 	{#each data.days as d (d.date)}
 		<article class="panel day">
-			<h2>{d.date === data.today ? "Aujourd'hui" : formatDateFr(d.date)}</h2>
+			<h2>{d.date === data.today ? "Aujourd’hui" : formatDateFr(d.date)}</h2>
 			{#if !d.working && d.visits.length === 0}
 				<p class="muted">{d.offReason}</p>
 			{:else if d.visits.length === 0}
@@ -89,6 +89,7 @@
 	}
 	.action {
 		display: grid;
+		align-content: start;
 		gap: 0.25rem;
 		padding: 1rem 1.1rem;
 		border-radius: var(--radius-m);

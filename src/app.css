@@ -77,6 +77,9 @@ p {
 	margin: 0 0 0.75em;
 }
 
+code {
+	overflow-wrap: anywhere;
+}
 a {
 	color: var(--eau-strong);
 	text-underline-offset: 0.15em;
@@ -150,6 +153,8 @@ label {
 }
 .field {
 	display: grid;
+	/* side by side fields with labels of different lengths: inputs share one line */
+	align-content: end;
 	gap: 0.3rem;
 	margin-bottom: 0.9rem;
 }
@@ -164,11 +169,14 @@ input[type='password'],
 input[type='number'],
 input[type='time'],
 input[type='date'],
+input[type='month'],
+input[type='url'],
 input[type='tel'],
 input[type='search'],
 select,
 textarea {
 	width: 100%;
+	max-width: 100%;
 	min-height: 44px;
 	padding: 0.5rem 0.65rem;
 	border: 1px solid var(--line-strong);
@@ -178,6 +186,15 @@ textarea {
 textarea {
 	min-height: 6rem;
 	resize: vertical;
+}
+input[type='checkbox'],
+input[type='radio'] {
+	width: 1.05rem;
+	height: 1.05rem;
+	margin: 0 0.35em 0 0;
+	vertical-align: -0.18em;
+	accent-color: var(--eau);
+	flex: none;
 }
 input[aria-invalid='true'] {
 	border-color: var(--danger);
@@ -280,6 +297,11 @@ input[aria-invalid='true'] {
 	border-color: #bcdcbd;
 }
 
+/* wrap wide tables so they scroll sideways on a phone instead of widening the page */
+.table-scroll {
+	overflow-x: auto;
+	max-width: 100%;
+}
 table.data {
 	width: 100%;
 	border-collapse: collapse;
@@ -290,6 +312,10 @@ table.data td {
 	padding: 0.45rem 0.5rem;
 	border-bottom: 1px solid var(--line);
 	vertical-align: top;
+}
+/* rows with buttons: centre the cells so the text lines up with the buttons */
+table.data tr:has(> td > .btn) > td {
+	vertical-align: middle;
 }
 table.data th {
 	font-size: var(--step--1);
@@ -319,6 +345,13 @@ table.data th.r {
 	flex-wrap: wrap;
 	align-items: center;
 }
+/* a row of fields with a button: line the button up with the inputs, not the labels */
+.row:has(> .field) {
+	align-items: flex-end;
+}
+.row > .field {
+	margin-bottom: 0;
+}
 .grid-2 {
 	display: grid;
 	grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
@@ -337,6 +370,11 @@ table.data th.r {
 /* French: capitalise only the first letter (weekday at start of a label) */
 .cap {
 	display: inline-block;
+}
+/* inline-block on a table cell breaks the table layout */
+th.cap,
+td.cap {
+	display: table-cell;
 }
 .cap::first-letter {
 	text-transform: uppercase;

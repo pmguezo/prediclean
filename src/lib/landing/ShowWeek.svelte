@@ -129,7 +129,7 @@
 			{#each today as d (d.resource.id)}<p><span class="sw" style="background:{d.resource.color}"></span><strong>{d.resource.name}</strong>, {weekdayLabel(day)} : {d.schedule.items.filter((i) => i.stop.kind === 'visit').length} passage(s), départ {minutesToHHMM(d.schedule.depart)}, retour {minutesToHHMM(d.schedule.returnAt)}, {formatMinutes(d.schedule.travelMin)} de route.</p>{/each}
 			<button class="btn small" onclick={() => { step = 1; tab = 'map'; }}>Voir la journée sur la carte</button>
 		{:else}
-			<p>Touchez un passage dans la semaine ou sur la carte : il est mis en évidence dans les deux.{#if sel} Sélection : {c.visits.find((v) => v.id === sel)?.label}.{/if}</p>
+			<p>Touchez un passage dans la semaine ou sur la carte : il est mis en évidence dans les deux.{#if sel}{' '}Sélection : {c.visits.find((v) => v.id === sel)?.label}.{/if}</p>
 		{/if}
 	</div>
 </Frame>

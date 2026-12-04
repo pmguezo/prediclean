@@ -542,7 +542,7 @@
 				{#if pageItems.length < listItems.length}<button class="btn small" onclick={() => page++}>Afficher plus ({listItems.length - pageItems.length} restants)</button>{/if}
 				<p class="small muted sources">
 					Données :
-					{#each result.sources as s (s.source)}{s.label}, fichier du {date(s.source_date)} (importé le {date(s.imported_at)}, {s.licence}). {/each}
+					{#each result.sources as s (s.source)}{s.label}, fichier du {date(s.source_date)} (importé le {date(s.imported_at)}, {s.licence}).{' '}{/each}
 					{#if result.sources.length === 0}aucun import public pour l’instant.{/if}
 					Catégories : correspondances d’activités {result.sources[0]?.mapping_version ?? ''}.
 				</p>

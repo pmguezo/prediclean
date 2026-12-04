@@ -192,14 +192,18 @@
 		<button class="btn small" aria-pressed={period === 'month'} onclick={() => (period = 'month')}>Mois</button>
 		<button class="btn small" aria-pressed={period === 'year'} onclick={() => (period = 'year')}>Année</button>
 	</div>
-	<button class="btn small" onclick={() => shift(-1)} aria-label="Période précédente">‹</button>
-	<strong class="cap period">{label}</strong>
-	<button class="btn small" onclick={() => shift(1)} aria-label="Période suivante">›</button>
-	<label class="small" for="scn">Comparer avec</label>
-	<select id="scn" bind:value={scenarioId} style="width:auto">
-		<option value={null}>Aucun scénario</option>
-		{#each drafts as s (s.id)}<option value={s.id}>{s.name}</option>{/each}
-	</select>
+	<span class="nav">
+		<button class="btn small" onclick={() => shift(-1)} aria-label="Période précédente">‹</button>
+		<strong class="cap period">{label}</strong>
+		<button class="btn small" onclick={() => shift(1)} aria-label="Période suivante">›</button>
+	</span>
+	<span class="nav">
+		<label class="small" for="scn">Comparer avec</label>
+		<select id="scn" bind:value={scenarioId} style="width:auto">
+			<option value={null}>Aucun scénario</option>
+			{#each drafts as s (s.id)}<option value={s.id}>{s.name}</option>{/each}
+		</select>
+	</span>
 </div>
 {#if err}<p class="notice danger" role="alert">{err}</p>{/if}
 {#if msg}<p class="notice ok" role="status">{msg}</p>{/if}
@@ -374,6 +378,12 @@
 	.seg .btn[aria-pressed='true'] {
 		background: var(--ink);
 		color: #fff;
+	}
+	/* keep ‹ period › (and label + select) together when the bar wraps on a phone */
+	.nav {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.6rem;
 	}
 	.period {
 		min-width: 10rem;

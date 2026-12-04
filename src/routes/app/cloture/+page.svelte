@@ -107,7 +107,7 @@
 										<option value="missed">Non effectué</option>
 									</select>
 								</td>
-								<td class="r">{#if r.outcome !== 'missed'}<div class="unit-input"><input type="number" min="0" max="720" aria-label="Minutes sur place à {r.label}" bind:value={r.minutes} /><span class="unit">min</span></div>{:else}–{/if}</td>
+								<td class="r">{#if r.outcome !== 'missed'}<div class="unit-input mins"><input type="number" min="0" max="720" aria-label="Minutes sur place à {r.label}" bind:value={r.minutes} /><span class="unit">min</span></div>{:else}–{/if}</td>
 								<td><input type="text" aria-label="Remarque pour {r.label}" bind:value={r.issue} /></td>
 							</tr>
 						{/each}
@@ -166,6 +166,18 @@
 <p class="small"><button class="btn small ghost" onclick={() => goto(`/app/aujourdhui?date=${day.date}`)}>Annuler</button></p>
 
 <style>
+	/* right-aligned column: keep the minutes field under its right-aligned header */
+	.mins {
+		width: 8.5rem;
+		margin-left: auto;
+	}
+	/* on a phone the table scrolls sideways: keep each control wide enough to use */
+	td select {
+		min-width: 9rem;
+	}
+	td input[type='text'] {
+		min-width: 10rem;
+	}
 	.lead {
 		max-width: 70ch;
 	}
