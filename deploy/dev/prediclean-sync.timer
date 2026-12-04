@@ -1,0 +1,11 @@
+# systemd USER timer (dev VPS): polls GitHub every 2 minutes. See docs/dev-sync.md.
+[Unit]
+Description=Prediclean dev: poll origin/main every 2 minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=2min
+RandomizedDelaySec=15s
+
+[Install]
+WantedBy=timers.target
