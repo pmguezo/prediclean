@@ -90,7 +90,7 @@
 {#if pending}
 	<section class="panel pend">
 		<h2>Réaffecter {pending.site}</h2>
-		<p class="small">Route avant : {formatMinutes(pending.preview.before.reduce((t, d) => t + d.travelMin, 0))} ; après : {formatMinutes(pending.preview.after.reduce((t, d) => t + d.travelMin, 0))} (toutes personnes).</p>
+		<p class="small">Route avant : {formatMinutes(pending.preview.before.reduce((t, d) => t + d.travelMin, 0))} ; après : {formatMinutes(pending.preview.after.reduce((t, d) => t + d.travelMin, 0))} (toutes personnes confondues).</p>
 		{#each pending.preview.after.flatMap((d) => d.conflicts).filter((c) => !pending!.preview.before.flatMap((d) => d.conflicts).includes(c)) as c (c)}<p class="notice warn small">{c}</p>{/each}
 		<div class="row"><button class="btn primary" onclick={apply}>Confirmer</button><button class="btn" onclick={() => (pending = null)}>Annuler</button></div>
 	</section>
@@ -134,7 +134,7 @@
 				{#each proposals as p, i (p.label)}
 					<div class="prop">
 						<h3>{p.label}</h3>
-						<p class="small">{p.moves.length} passage(s) repris{p.unplaced.length ? `, ${p.unplaced.length} sans solution` : ''}. Route en plus : {formatMinutes(p.addedTravelMin)}. Coût salarié en plus : {formatEur(p.addedLabourCents)}. Sous-traitance : {formatEur(p.subcontractCents)}.</p>
+						<p class="small">{p.moves.length} passage(s) repris{p.unplaced.length ? `, ${p.unplaced.length} sans solution` : ''}. Trajet en plus : {formatMinutes(p.addedTravelMin)}. Coût salarié en plus : {formatEur(p.addedLabourCents)}. Sous-traitance : {formatEur(p.subcontractCents)}.</p>
 						<ul class="small">{#each p.moves as m, k (k)}<li>{formatDateFr(m.date, { weekday: 'short', day: 'numeric' })} {m.site} → {m.toName}</li>{/each}{#each p.unplaced as u, k (k)}<li class="danger">{formatDateFr(u.date, { weekday: 'short', day: 'numeric' })} {u.site} : {u.reason}</li>{/each}</ul>
 						<p class="small muted">{p.method}</p>
 						<button class="btn primary small" disabled={p.moves.length === 0} onclick={() => publish(i)}>Publier cette option</button>

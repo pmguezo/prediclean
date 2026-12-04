@@ -41,7 +41,7 @@ function mine(b: number, workerId: number, contractId: number, date: ISODate) {
 
 export function recordMyVisit(b: number, workerId: number, userId: string, p: { contractId: number; date: ISODate; outcome: 'completed' | 'partial' | 'missed'; minutes?: number | null; issue?: string | null }) {
 	mine(b, workerId, p.contractId, p.date);
-	if (p.date > todayParis()) throw new ValidationError('Ce passage est à venir.');
+	if (p.date > todayParis()) throw new ValidationError('Ce passage n’a pas encore eu lieu.');
 	const v = upsertVisit(b, { contract_id: p.contractId, date: p.date, status: p.outcome, actual_minutes: p.outcome === 'missed' ? 0 : (p.minutes ?? null) }) as { id: number };
 	if (p.issue) {
 		run(`UPDATE visit SET issue = ?, reported_by = ? WHERE id = ?`, p.issue.slice(0, 1000), userId, v.id);

@@ -12,7 +12,7 @@ const page = await ctx.newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-// the visitor picked « Avec renfort » on the landing page before signing in
+// the visitor picked « Avec des renforts » on the landing page before signing in
 await page.goto(base + '/');
 await page.evaluate(() => localStorage.setItem('prediclean:profil', 'renfort'));
 await page.goto(base + '/connexion');

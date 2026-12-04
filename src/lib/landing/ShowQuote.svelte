@@ -58,7 +58,7 @@
 				<p class="small muted">Le meilleur créneau de la semaine, sur {profile === 'equipe' ? 'toutes les tournées' : profile === 'renfort' ? 'votre tournée et celle de votre binôme' : 'votre tournée'}, sans décaler les passages à heure fixe.</p>
 				<button class="btn primary" onclick={() => (step = 2)}>Et le prix ?</button>
 			{:else}
-				<p>Pas de créneau possible dans la semaine avec cette durée. Essayez plus court.</p>
+				<p>Pas de créneau possible dans la semaine avec cette durée. Essayez une durée plus courte.</p>
 			{/if}
 		{:else if step === 2 && out}
 			<p class="big">Prix minimum : <strong>{formatEur(out.floorCents)} HT</strong> par passage</p>

@@ -320,7 +320,7 @@ export function markSent(b: number, quoteId: number, validUntil?: string | null)
 		if (validUntil && !isValidDate(validUntil)) throw new ValidationError('Date de validité invalide.');
 		const rev = currentRevision(q);
 		const lines = JSON.parse(rev.lines || '[]') as QuoteLine[];
-		if (lines.some((l) => l.price_status === 'missing')) throw new ValidationError('Indiquez un prix (ou « gratuit ») avant d’envoyer le devis.');
+		if (lines.some((l) => l.price_status === 'missing')) throw new ValidationError('Indiquez un prix (ou cochez « passage offert ») avant d’envoyer le devis.');
 		issue(rev);
 		run(
 			`UPDATE quote SET status = 'sent', sent_at = COALESCE(sent_at, datetime('now')), valid_until = ?, updated_at = datetime('now') WHERE id = ?`,
@@ -433,7 +433,7 @@ export function signQuote(b: number, quoteId: number, opts: { idempotencyKey?: s
 		if (opts.rev && opts.rev !== rev.rev) throw new ConflictError(`Le devis a changé (version ${rev.rev}) depuis votre affichage : vérifiez-le avant de signer.`);
 		const lines = JSON.parse(rev.lines || '[]') as QuoteLine[];
 		if (lines.some((l) => l.price_status === 'missing'))
-			throw new ValidationError('Indiquez le prix convenu (ou cochez « gratuit ») avant de confirmer le chantier.');
+			throw new ValidationError('Indiquez le prix convenu (ou cochez « passage offert ») avant de confirmer le chantier.');
 		issue(rev);
 		const inScenario = all<{ id: number; scenario_id: number }>(`SELECT id, scenario_id FROM contract WHERE quote_id = ? AND business_id = ? AND scenario_id IS NOT NULL`, q.id, b);
 		let ids: number[];

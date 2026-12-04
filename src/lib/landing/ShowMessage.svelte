@@ -45,7 +45,7 @@
 			<p class="small">Jour, créneau et prix viennent de la simulation du devis de {prospect.name} ; la phrase « je passe déjà près de chez vous » n’apparaît que si c’est vrai.</p>
 			<button class="btn primary" onclick={() => (step = 1)}>Ce qui manque</button>
 		{:else if step === 1}
-			<p class="small">{msg.missing.length ? `Il manque : ${msg.missing.map((m) => LABELS[m] ?? m).join(', ')}. Rien n’est inventé : le message ne part pas tant que ces trous restent.` : 'Plus rien ne manque.'}</p>
+			<p class="small">{msg.missing.length ? `Il manque : ${msg.missing.map((m) => LABELS[m] ?? m).join(', ')}. Rien n’est inventé : le message ne part pas tant que ces champs restent vides.` : 'Plus rien ne manque.'}</p>
 			<div class="grid">
 				<div class="field"><label for="m-c">Nom du gestionnaire</label><input id="m-c" type="text" bind:value={contact} placeholder="Madame, Monsieur…" /></div>
 				<div class="field"><label for="m-p">Votre téléphone</label><input id="m-p" type="tel" bind:value={phone} placeholder="06 00 00 00 00" /></div>

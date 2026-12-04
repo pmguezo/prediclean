@@ -132,7 +132,7 @@
 	</section>
 
 	<section class="panel">
-		<label class="check"><input type="checkbox" bind:checked={withContract} /> <strong>J’y passe déjà régulièrement (ou une fois prévue)</strong></label>
+		<label class="check"><input type="checkbox" bind:checked={withContract} /> <strong>J’y passe déjà régulièrement (ou un passage ponctuel est prévu)</strong></label>
 		{#if withContract}
 			<ContractFields bind:draft />
 		{/if}

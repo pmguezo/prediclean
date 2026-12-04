@@ -110,7 +110,7 @@
 				<div class="field">
 					<label for="tx-start">Début d’activité</label>
 					<input id="tx-start" type="date" bind:value={t.activityStart} />
-					<span class="hint">Sert à l’ACRE, à la CFE et à la taxe de chambre de la première année.</span>
+					<span class="hint">Sert au calcul de l’ACRE, de la CFE et de la taxe pour frais de chambre la première année.</span>
 				</div>
 			</div>
 			<label class="opt"><input type="checkbox" bind:checked={t.acre} /> J’ai obtenu l’ACRE (cotisations réduites la première année)</label>
@@ -131,7 +131,7 @@
 					<details>
 						<summary>M’aider à l’estimer (trois questions)</summary>
 						<div class="grid-3">
-							<div class="field"><label for="tx-parts">Parts du foyer</label><input id="tx-parts" type="number" min="1" max="10" step="0.5" bind:value={est.parts} /></div>
+							<div class="field"><label for="tx-parts">Nombre de parts du foyer</label><input id="tx-parts" type="number" min="1" max="10" step="0.5" bind:value={est.parts} /></div>
 							<MoneyInput id="tx-other" label="Autres revenus imposables du foyer, par an" unit="€" bind:cents={est.other} />
 							<MoneyInput id="tx-ca" label="Votre chiffre d’affaires prévu, par an" unit="€" bind:cents={est.turnover} />
 						</div>
@@ -171,11 +171,11 @@
 
 		{#if t.regime === 'micro' && !compact}
 			<details>
-				<summary>Remplacer un taux par le mien</summary>
+				<summary>Utiliser mes propres taux</summary>
 				<div class="grid-3">
 					<div class="field"><label for="ov-s">Cotisations sociales</label><div class="unit-input"><input id="ov-s" inputmode="decimal" bind:value={ov.social} placeholder="21,2" /><span class="unit">%</span></div></div>
 					<div class="field"><label for="ov-c">Formation professionnelle</label><div class="unit-input"><input id="ov-c" inputmode="decimal" bind:value={ov.cfp} placeholder="0,3" /><span class="unit">%</span></div></div>
-					<div class="field"><label for="ov-ch">Taxe de chambre</label><div class="unit-input"><input id="ov-ch" inputmode="decimal" bind:value={ov.chamber} placeholder="0,48" /><span class="unit">%</span></div></div>
+					<div class="field"><label for="ov-ch">Taxe pour frais de chambre</label><div class="unit-input"><input id="ov-ch" inputmode="decimal" bind:value={ov.chamber} placeholder="0,48" /><span class="unit">%</span></div></div>
 					<div class="field"><label for="ov-vl">Versement libératoire</label><div class="unit-input"><input id="ov-vl" inputmode="decimal" bind:value={ov.vl} placeholder="1,7" /><span class="unit">%</span></div></div>
 				</div>
 				<p class="small muted">Laissez vide pour garder le taux officiel. Un taux saisi est affiché comme le vôtre.</p>

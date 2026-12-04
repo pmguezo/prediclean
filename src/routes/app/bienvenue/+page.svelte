@@ -129,7 +129,7 @@
 			<button class="btn ghost" disabled={!choice} onclick={lookAround}>D’abord regarder l’exemple {choice ? `« ${PROFILES[choice].short} »` : ''}</button>
 		</div>
 	{:else if step === 'journee'}
-		<p class="lead">D’où partez-vous, quels jours et à quelles heures travaillez-vous ? C’est ce qui place un nouveau chantier dans {data.profile === 'solo' ? 'votre tournée' : 'vos tournées'}.</p>
+		<p class="lead">D’où partez-vous, quels jours et à quelles heures travaillez-vous ? C’est ce qui permet de placer un nouveau chantier dans {data.profile === 'solo' ? 'votre tournée' : 'vos tournées'}.</p>
 		<SettingsForm settings={data.settings} mode="onboarding" step onsaved={() => after('journee', 'done')} />
 	{:else if step === 'statut' || step === 'masse'}
 		<p class="lead">

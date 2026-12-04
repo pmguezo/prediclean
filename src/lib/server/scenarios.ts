@@ -307,7 +307,7 @@ export function acceptScenario(b: number, scenarioId: number, opts: AcceptOption
 		const open = preview.conflicts.filter((c) => !ack.has(c.key));
 		if (open.length)
 			throw new ConflictError(
-				`${open.length} conflit(s) nouveau(x) ou aggravé(s) à résoudre avant de publier (par ex. ${open[0].message})`,
+				`${open.length} conflit(s) nouveau(x) ou aggravé(s) à résoudre avant d’accepter (par ex. ${open[0].message})`,
 				{ conflicts: open }
 			);
 		const removals = all<{ contract_id: number; from_date: string | null }>(`SELECT contract_id, from_date FROM scenario_removal WHERE scenario_id = ?`, scenarioId);

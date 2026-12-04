@@ -412,7 +412,7 @@
 				<button class="btn small" aria-pressed={tool === 'isochrone'} onclick={() => startTool('isochrone')}>Temps de route</button>
 			</div>
 			{#if tool === 'freehand' || tool === 'polygon'}
-				<p class="small notice">{tool === 'freehand' ? 'Cliquez sur la carte puis déplacez la souris pour entourer la zone ; cliquez à nouveau pour terminer.' : 'Cliquez chaque sommet ; cliquez sur le premier point pour fermer la zone.'}</p>
+				<p class="small notice">{tool === 'freehand' ? 'Cliquez sur la carte puis déplacez la souris pour entourer la zone ; cliquez à nouveau pour terminer.' : 'Cliquez sur chaque sommet ; cliquez sur le premier point pour fermer la zone.'}</p>
 			{/if}
 			{#if tool === 'edit'}
 				<p class="small notice">Déplacez les sommets (les points du milieu ajoutent un sommet). Puis enregistrez.</p>
@@ -462,7 +462,7 @@
 				</div>
 			</div>
 			<div class="field"><label for="tx">Nom ou adresse contient</label><input id="tx" type="search" bind:value={text} /></div>
-			<button class="btn primary wide" onclick={() => runSearch(true)} disabled={searching}>{searching ? 'Recherche…' : 'Rechercher dans la carte visible'}</button>
+			<button class="btn primary wide" onclick={() => runSearch(true)} disabled={searching}>{searching ? 'Recherche…' : 'Rechercher dans la zone affichée'}</button>
 			{#if checked.length}<button class="btn wide" onclick={() => runSearch(false)} disabled={searching}>Rechercher dans {checked.length} zone(s) enregistrée(s)</button>{/if}
 			<p class="small muted">Pas besoin de zone : déplacez et zoomez la carte, puis lancez la recherche.</p>
 			{#if checked.length > 1}<p class="small muted">Les zones cochées s’additionnent ; un résultat présent dans plusieurs zones n’apparaît qu’une fois.</p>{/if}

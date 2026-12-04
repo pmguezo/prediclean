@@ -88,7 +88,7 @@ export function validateTerm(t: Partial<Omit<TermFields, 'price_status'>> & { pr
 		price = Math.round(Number(rawPrice));
 		if (!Number.isFinite(price) || price < 0) throw new ValidationError('Prix invalide.', 'price_cents');
 		if (price === 0)
-			throw new ValidationError('Prix à 0 € : cochez « passage gratuit » si c’est voulu, ou laissez le prix vide (« à définir »).', 'price_cents');
+			throw new ValidationError('Prix à 0 € : cochez « passage offert » si c’est volontaire, ou laissez le prix vide (« à définir »).', 'price_cents');
 		status = 'set';
 	}
 	const money = (v: unknown, label: string) => {

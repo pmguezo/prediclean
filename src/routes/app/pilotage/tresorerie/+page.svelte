@@ -100,7 +100,7 @@
 					<tr><th></th>{#each data.months as m (m.month)}<th class="r cap">{new Intl.DateTimeFormat('fr-FR', { month: 'long', timeZone: 'UTC' }).format(new Date(m.month + '-01T00:00:00Z'))}</th>{/each}</tr>
 				</thead>
 				<tbody>
-					{#if data.openingKnown}<tr><td>Solde de début</td>{#each data.months as m (m.month)}<td class="r num">{formatEur(m.openingCents ?? 0)}</td>{/each}</tr>{/if}
+					{#if data.openingKnown}<tr><td>Solde en début de mois</td>{#each data.months as m (m.month)}<td class="r num">{formatEur(m.openingCents ?? 0)}</td>{/each}</tr>{/if}
 					<tr><td>Encaissé</td>{#each data.months as m (m.month)}<td class="r num">{formatEur(m.receiptsActualCents)}</td>{/each}</tr>
 					<tr><td>Encaissements attendus</td>{#each data.months as m (m.month)}<td class="r num">{formatEur(m.receiptsExpectedCents)}</td>{/each}</tr>
 					{#each Object.keys(CAT).filter((k) => data!.months.some((m) => m.outflows[k])) as k (k)}
@@ -126,7 +126,7 @@
 		<h2>À encaisser</h2>
 		<div class="scroll">
 			<table class="data small">
-				<thead><tr><th>Mois de service</th><th>Chantier</th><th class="r">TTC</th><th class="r">Reçu</th><th class="r">Reste</th><th>Échéance</th><th>État</th><th></th></tr></thead>
+				<thead><tr><th>Mois de prestation</th><th>Chantier</th><th class="r">TTC</th><th class="r">Reçu</th><th class="r">Reste</th><th>Échéance</th><th>État</th><th></th></tr></thead>
 				<tbody>
 					{#each data.receivables as r (r.contractId + r.period)}
 						{@const k = `${r.contractId}|${r.period}`}

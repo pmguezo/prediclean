@@ -26,7 +26,7 @@
 	});
 
 	const MODE: Record<string, string> = { per_visit: 'par passage', hourly: 'de l’heure', monthly: 'par mois' };
-	const PRORA: Record<string, string> = { full: 'forfait plein', calendar_days: 'prorata calendaire', scheduled_visits: 'prorata des passages' };
+	const PRORA: Record<string, string> = { full: 'forfait complet', calendar_days: 'prorata calendaire', scheduled_visits: 'prorata des passages' };
 	let editing = $state<null | { id: number; price: number | null; free: boolean; mode: string; proration: string; duration: number; from: string; reason: string }>(null);
 	function startEdit(c: (typeof data.contracts)[number]) {
 		const t = c.current!;
@@ -52,7 +52,7 @@
 		}
 	}
 	function priceText(t: { price_cents: number | null; price_status: string; billing_mode: string }) {
-		if (t.price_status === 'free') return 'gratuit';
+		if (t.price_status === 'free') return 'offert';
 		if (t.price_status === 'missing' || t.price_cents === null) return 'prix à définir';
 		return `${formatEur(t.price_cents)} ${MODE[t.billing_mode]}`;
 	}
@@ -234,14 +234,14 @@
 									<div class="field"><label for="e-dur">Durée sur place</label><div class="unit-input"><input id="e-dur" type="number" min="5" max="720" bind:value={editing.duration} /><span class="unit">min</span></div></div>
 									<div class="field"><label for="e-mode">Facturation</label>
 										<select id="e-mode" bind:value={editing.mode}><option value="per_visit">par passage</option><option value="hourly">à l’heure</option><option value="monthly">forfait mensuel</option></select></div>
-									<MoneyInput id="e-price" label="Prix HT" bind:cents={editing.price} allowEmpty hint="Vide = à définir" />
+									<MoneyInput id="e-price" label="Prix HT" bind:cents={editing.price} allowEmpty hint="Laissez vide si le prix reste à définir" />
 									{#if editing.mode === 'monthly'}
 										<div class="field"><label for="e-pro">Mois incomplets</label>
-											<select id="e-pro" bind:value={editing.proration}><option value="full">forfait plein</option><option value="calendar_days">prorata calendaire</option><option value="scheduled_visits">prorata des passages prévus</option></select></div>
+											<select id="e-pro" bind:value={editing.proration}><option value="full">forfait complet</option><option value="calendar_days">prorata calendaire</option><option value="scheduled_visits">prorata des passages prévus</option></select></div>
 									{/if}
 									<div class="field"><label for="e-reason">Motif {editing.from < data.today ? '(obligatoire : date passée)' : '(facultatif)'}</label><input id="e-reason" type="text" bind:value={editing.reason} required={editing.from < data.today} /></div>
 								</div>
-								<label class="check"><input type="checkbox" bind:checked={editing.free} /> Passage gratuit (0 € voulu)</label>
+								<label class="check"><input type="checkbox" bind:checked={editing.free} /> Passage offert (0 €)</label>
 								<div class="row"><button class="btn primary" type="submit">Enregistrer</button><button class="btn" type="button" onclick={() => (editing = null)}>Annuler</button></div>
 							</form>
 						</td></tr>
@@ -267,7 +267,7 @@
 						<span class="acts">
 							{#if v.moved}<button class="btn small ghost" onclick={() => clearEx(v.contractId, v.originalDate)}>Annuler le déplacement</button>
 							{:else}
-								<button class="btn small ghost" onclick={() => skip(v.contractId, v.date)}>Pas cette fois</button>
+								<button class="btn small ghost" onclick={() => skip(v.contractId, v.date)}>Annuler ce passage</button>
 								<button class="btn small ghost" onclick={() => moveTo(v.contractId, v.date)}>Déplacer</button>
 							{/if}
 						</span>

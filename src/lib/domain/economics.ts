@@ -166,7 +166,7 @@ export function jobEconomics(p: EconProfile, j: JobInput): JobEconomics {
 	const beforeFixed = rev === null ? null : rev - charges - direct;
 	const forOwner = beforeFixed === null ? null : beforeFixed - fixed;
 	const target = p.ownerCompInPayroll ? 0 : Math.round((p.ownerTargetHourlyCents * j.ownerMinutes) / 60);
-	lines.push({ key: 'owner', label: 'Votre temps à votre objectif', cents: target, kind: 'owner', detail: p.ownerCompInPayroll ? 'déjà compté dans la masse salariale' : `${hm(j.ownerMinutes)} × ${eur(p.ownerTargetHourlyCents)}/h` });
+	lines.push({ key: 'owner', label: 'Votre temps, au taux visé', cents: target, kind: 'owner', detail: p.ownerCompInPayroll ? 'déjà compté dans la masse salariale' : `${hm(j.ownerMinutes)} × ${eur(p.ownerTargetHourlyCents)}/h` });
 	return {
 		revenueCents: rev,
 		turnoverChargesCents: charges,
@@ -384,9 +384,9 @@ export function microRatesAt(t: TaxSetup, date: string): MicroRates {
 	if (t.overrides.cfpBp != null) own.push('formation professionnelle');
 	parts.push({ key: 'cfp', label: 'Formation professionnelle (CFP)', bp: cfp, detail: `${pct(cfp)}${t.overrides.cfpBp != null ? ', votre taux' : t.registration === 'artisan' ? ' (artisan)' : ' (commerçant)'}` });
 	const chamber = t.overrides.chamberBp ?? (firstYear ? 0 : t.registration === 'artisan' ? MICRO_CHAMBER.value.artisanBp : MICRO_CHAMBER.value.commercantBp);
-	if (t.overrides.chamberBp != null) own.push('taxe de chambre');
-	if (chamber > 0) parts.push({ key: 'chamber', label: t.registration === 'artisan' ? 'Taxe chambre de métiers' : 'Taxe chambre de commerce', bp: chamber, detail: `${pct(chamber)}${t.overrides.chamberBp != null ? ', votre taux' : ''}` });
-	else if (firstYear) notes.push('Pas de taxe de chambre la première année d’activité.');
+	if (t.overrides.chamberBp != null) own.push('taxe pour frais de chambre');
+	if (chamber > 0) parts.push({ key: 'chamber', label: t.registration === 'artisan' ? 'Taxe pour frais de chambre de métiers' : 'Taxe pour frais de chambre de commerce', bp: chamber, detail: `${pct(chamber)}${t.overrides.chamberBp != null ? ', votre taux' : ''}` });
+	else if (firstYear) notes.push('Pas de taxe pour frais de chambre la première année d’activité.');
 	if (t.versementLiberatoire) {
 		const vl = t.overrides.vlBp ?? MICRO_VL.value.rateBp;
 		if (t.overrides.vlBp != null) own.push('versement libératoire');

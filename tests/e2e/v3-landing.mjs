@@ -29,7 +29,7 @@ for (const vp of [{ name: 'phone', viewport: { width: 360, height: 760 }, isMobi
 	await page.keyboard.press('Tab');
 	await page.keyboard.press('Enter');
 	await page.waitForSelector('#carte .frame', { timeout: 20000 });
-	check(`${vp.name}: keyboard choice sets « Avec renfort » and the URL`, page.url().includes('profil=renfort') && (await page.locator('#carte [role=radio][aria-checked=true]').textContent()) === 'Avec renfort');
+	check(`${vp.name}: keyboard choice sets « Avec des renforts » and the URL`, page.url().includes('profil=renfort') && (await page.locator('#carte [role=radio][aria-checked=true]').textContent()) === 'Avec des renforts');
 	await page.waitForTimeout(1500);
 	check(`${vp.name}: tiles requested once the map is near`, tiles.length > 0, String(tiles.length));
 	// sub-steps of « Chercher »
@@ -40,7 +40,7 @@ for (const vp of [{ name: 'phone', viewport: { width: 360, height: 760 }, isMobi
 	check(`${vp.name}: « près d’une tournée » for renfort`, (await page.textContent('#carte h3')).includes('Près d’une tournée'));
 	if (shots) await page.screenshot({ path: `${shots}/d-map-${vp.name}.png` });
 	// switch profile from a showcase: all reset, solo wording
-	await page.locator('#carte [role=radio]', { hasText: 'Seul·e' }).click();
+	await page.locator('#carte [role=radio]', { hasText: 'En solo' }).click();
 	check(`${vp.name}: switching resets to step 1`, (await page.textContent('#carte h3')).includes('ma tournée'));
 	await page.locator('#devis').scrollIntoViewIfNeeded();
 	await page.waitForSelector('#devis .frame');

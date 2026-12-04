@@ -25,7 +25,7 @@
 
 <svelte:head><title>Facturation et carnets · Prediclean</title></svelte:head>
 <h1>Facturation et carnets de passage</h1>
-<p class="muted lead">Prediclean ne fait pas les factures : il prépare un fichier pour votre outil de facturation, à partir de ce qui a été gagné. L’exporter fixe le montant du mois et la date de facturation ; il ne marque jamais un paiement comme reçu.</p>
+<p class="muted lead">Prediclean ne fait pas les factures : il prépare un fichier pour votre outil de facturation, à partir des prestations réalisées. L’exporter fixe le montant du mois et la date de facturation ; il ne marque jamais un paiement comme reçu.</p>
 
 <section class="panel">
 	<h2>Export de facturation (CSV)</h2>

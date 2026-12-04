@@ -130,7 +130,7 @@ describe('missing and free prices', () => {
 		const before = planTotals(b, '2027-02-01', '2027-02-28').totals;
 		const c1 = createContract(b, { site_id: s1, recurrence: { kind: 'weekly', weekdays: [1], intervalWeeks: 1 }, start_date: '2027-02-01', duration_min: 30, price_cents: null });
 		const c2 = createContract(b, { site_id: s2, recurrence: { kind: 'once', date: '2027-02-02' }, start_date: '2027-02-02', duration_min: 30, price_cents: 0, price_status: 'free' });
-		expect(() => createContract(b, { site_id: s2, recurrence: { kind: 'once', date: '2027-02-03' }, start_date: '2027-02-03', duration_min: 30, price_cents: 0 })).toThrow(/gratuit/);
+		expect(() => createContract(b, { site_id: s2, recurrence: { kind: 'once', date: '2027-02-03' }, start_date: '2027-02-03', duration_min: 30, price_cents: 0 })).toThrow(/passage offert/);
 		const p = planTotals(b, '2027-02-01', '2027-02-28');
 		expect(p.totals.revenueCents).toBe(before.revenueCents);
 		expect(p.totals.missingPriceVisits).toBe(4);

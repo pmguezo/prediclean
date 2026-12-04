@@ -155,7 +155,7 @@ export function upsertReceivable(b: number, contractId: number, period: string, 
 		}
 		const proj = receivables(b, `${period}-01`, endOfMonth(`${period}-01`), null, opts).list.find((r) => r.contractId === contractId && r.period === period);
 		const ht = patch.amountHtCents ?? proj?.amountHtCents;
-		if (ht === undefined) throw new ValidationError('Aucun montant gagné pour ce contrat ce mois-ci.');
+		if (ht === undefined) throw new ValidationError('Rien à facturer pour ce contrat ce mois-ci.');
 		const vat = vatFor(b, ht);
 		return run(
 			`INSERT INTO receivable (business_id, contract_id, period, amount_ht_cents, vat_cents, amount_ttc_cents, billed_on, due_date, export_id, note, amount_fixed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,

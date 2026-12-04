@@ -50,7 +50,7 @@
 					if (t) used.add(t.key);
 				}
 				mapping = m;
-				err = res.data.length > 300 ? 'Seules les 300 premières lignes sont prises.' : '';
+				err = res.data.length > 300 ? 'Seules les 300 premières lignes sont prises en compte.' : '';
 			},
 			error: () => (err = 'Fichier illisible : enregistrez-le au format CSV (séparateur virgule ou point-virgule).')
 		});
@@ -93,7 +93,7 @@
 	}
 	function priceLabel(s: string) {
 		const p = parsePrice(s);
-		return p.free ? 'gratuit' : p.bad ? `${s} (0 ou illisible : à définir)` : p.cents === null ? 'à définir' : s;
+		return p.free ? 'offert' : p.bad ? `${s} (0 ou illisible : à définir)` : p.cents === null ? 'à définir' : s;
 	}
 	let result = $state<null | { customers: number; sites: number; contracts: number; missingPrice: number; skipped: { row: number; reason: string; duplicateOf: { id: number; name: string } | null }[] }>(null);
 	const address = (r: Record<string, string>) => [val(r, 'street'), val(r, 'postcode'), val(r, 'city')].filter(Boolean).join(' ');
@@ -234,7 +234,7 @@
 			</table>
 		</div>
 		{#if checked}
-			<p class="small">Les lignes déjà présentes (même adresse ou point à moins de 25 m) et les doublons du fichier sont décochées ; si vous en recochez une, elle sera importée comme un nouveau site. Un prix vide reste « à définir » (jamais 0 €). Les adresses « à vérifier » sont importées et signalées : corrigez leur point depuis la fiche du site.</p>
+			<p class="small">Les lignes déjà présentes (même adresse ou point à moins de 25 m) et les lignes en double dans le fichier sont décochées ; si vous en recochez une, elle sera importée comme un nouveau site. Un prix vide reste « à définir » (jamais 0 €). Les adresses « à vérifier » sont importées et signalées : corrigez leur point depuis la fiche du site.</p>
 			<button class="btn primary" onclick={commit} disabled={busy}>Importer {include.filter(Boolean).length} ligne(s)</button>
 			<button class="btn" onclick={() => goto('/app/clients')}>Annuler</button>
 		{/if}

@@ -62,7 +62,7 @@ export function markStep(b: number, step: StepId, action: 'done' | 'skip') {
 	const ps = profileState(b);
 	const steps = stepsFor(ps.status === 'unset' ? null : ps.profile);
 	if (!steps.includes(step)) throw new ValidationError('Étape inconnue pour ce profil.');
-	if (step === 'profil' && action === 'skip') throw new ValidationError('Le choix de l’activité ne peut pas être passé : il décide de tout le reste.');
+	if (step === 'profil' && action === 'skip') throw new ValidationError('Le choix de l’activité ne peut pas être passé : tout le reste en dépend.');
 	const pr = read(b);
 	if (action === 'done') {
 		if (!pr.done.includes(step)) pr.done.push(step);

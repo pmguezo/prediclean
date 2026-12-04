@@ -243,7 +243,7 @@
 				{f.pastUnrecorded.count} passage(s) passé(s) pas encore relevé(s) ({formatEur(f.pastUnrecorded.revenueCents)} prévus). Ils restent dans la prévision confirmée tant que vous ne les marquez pas faits, partiels ou non faits.
 			</p>
 		{/if}
-		{#if f.confirmed.freeVisits > 0}<p class="small muted">{f.confirmed.freeVisits} passage(s) gratuit(s) voulu(s), comptés à 0 €.</p>{/if}
+		{#if f.confirmed.freeVisits > 0}<p class="small muted">{f.confirmed.freeVisits} passage(s) offert(s), compté(s) à 0 €.</p>{/if}
 		{#if f.actual.estimatedRates > 0}<p class="small muted">{f.actual.estimatedRates} passage(s) relevé(s) avant le gel des taux : valorisés avec les hypothèses en vigueur à leur date.</p>{/if}
 		{#if f.assumptionVersions.length > 0}
 			<details class="small"><summary>Hypothèses utilisées sur la période</summary>
@@ -261,7 +261,7 @@
 		{/if}
 		<p class="small muted">
 			{page.data.profile === 'solo' ? 'Reste au-delà de la valeur de votre temps' : 'Marge restante'} = chiffre d’affaires − temps valorisé − véhicule − fournitures − frais. Le temps valorisé est un coût économique (la valeur de votre heure), pas une dépense.
-			Un forfait mensuel suit la règle de son contrat (forfait plein ou prorata) ; le montant du mois se répartit à parts égales sur ses passages.
+			Un forfait mensuel suit la règle de son contrat (forfait complet ou prorata) ; le montant du mois se répartit à parts égales sur ses passages.
 		</p>
 	</div>
 
@@ -341,7 +341,7 @@
 					{#if preview.lostPins.length}<p class="notice warn small">{preview.lostPins.length} passage(s) épinglé(s) ne seraient plus prévus : {preview.lostPins.map((p) => `${p.site} le ${p.date}`).join(', ')}.</p>{/if}
 					{#if preview.conflicts.length}
 						<fieldset class="small">
-							<legend>Conflits nouveaux ou aggravés : cochez chacun pour publier quand même (sinon ajustez le scénario)</legend>
+							<legend>Conflits nouveaux ou aggravés : cochez chacun pour accepter quand même (sinon ajustez le scénario)</legend>
 							{#each preview.conflicts as c (c.key)}
 								<label class="check"><input type="checkbox" value={c.key} bind:group={ack} /> {formatDateFr(c.date)} : {c.message}{c.baselineExcessMin > 0 ? ` (déjà ${c.baselineExcessMin} min avant)` : ''}</label>
 							{/each}

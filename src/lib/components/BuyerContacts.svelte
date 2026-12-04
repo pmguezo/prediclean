@@ -54,7 +54,7 @@
 					<span class="small muted">{c.source === 'osm' ? 'OpenStreetMap' : c.source === 'website' ? 'site web' : 'saisi'}, {dateFr(c.found_at)}{#if c.source_url} · <a href={c.source_url} target="_blank" rel="noopener">source</a>{/if}</span>
 					<span class="acts">
 						{#if c.decision === 'approved'}<span class="tag ok">validé</span>{/if}
-						{#if c.channel !== 'website' && c.decision !== 'approved'}<button class="btn small ghost" onclick={() => { post({ action: 'decide', id: c.id, decision: 'approved' }); onuse(c); }}>Vérifié, utiliser</button>{/if}
+						{#if c.channel !== 'website' && c.decision !== 'approved'}<button class="btn small ghost" onclick={() => { post({ action: 'decide', id: c.id, decision: 'approved' }); onuse(c); }}>Vérifié : l’utiliser</button>{/if}
 						{#if c.decision !== 'rejected'}<button class="btn small ghost" onclick={() => post({ action: 'decide', id: c.id, decision: 'rejected' })}>Pas la bonne agence</button>{/if}
 						{#if c.channel === 'email' || c.channel === 'phone'}<button class="btn small ghost" onclick={() => confirm('Ne plus jamais utiliser cette coordonnée (opposition) ?') && post({ action: 'suppress', value: c.value, reason: 'opposition' })}>Opposition</button>{/if}
 					</span>

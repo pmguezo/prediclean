@@ -52,7 +52,7 @@ Bien cordialement,
 		subject: 'Nettoyage de vos bureaux – {{ville}}',
 		body: `Bonjour,
 
-Je suis {{mon_nom}} ({{mon_entreprise}}), je réalise l'entretien de bureaux et de parties communes dans votre secteur.
+Je suis {{mon_nom}} ({{mon_entreprise}}) et j'assure l'entretien de bureaux et de parties communes dans votre secteur.
 
 Je passe déjà dans le quartier le {{jour}} et je pourrais intervenir dans vos locaux {{creneau}}, pour {{prix}} HT par passage.
 

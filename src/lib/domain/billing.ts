@@ -27,7 +27,7 @@ import { diffDays, endOfMonth, startOfMonth, type ISODate } from './dates.ts';
 export type ProrationRule = 'full' | 'calendar_days' | 'scheduled_visits';
 
 export const PRORATION_LABELS: Record<ProrationRule, string> = {
-	full: 'Forfait plein (montant entier chaque mois avec au moins un passage)',
+	full: 'Forfait complet (montant entier pour chaque mois comptant au moins un passage)',
 	calendar_days: 'Prorata des jours calendaires (début et fin de contrat)',
 	scheduled_visits: 'Prorata des passages prévus (par rapport au mois complet)'
 };
@@ -85,8 +85,8 @@ export function recogniseMonth(m: MonthInput): MonthRecognition {
 		num = n > 0 ? 1 : 0;
 		explanation =
 			n > 0
-				? `Forfait plein : ${eur(m.priceCents)} reconnus pour le mois (${n} passage${n > 1 ? 's' : ''} prévu${n > 1 ? 's' : ''}).`
-				: 'Forfait plein : aucun passage ce mois-ci, rien n’est facturé.';
+				? `Forfait complet : ${eur(m.priceCents)} retenus pour le mois (${n} passage${n > 1 ? 's' : ''} prévu${n > 1 ? 's' : ''}).`
+				: 'Forfait complet : aucun passage ce mois-ci, rien n’est facturé.';
 	} else if (m.rule === 'calendar_days') {
 		const lo = m.activeFrom > first ? m.activeFrom : first;
 		const hi = m.activeTo && m.activeTo < last ? m.activeTo : last;
