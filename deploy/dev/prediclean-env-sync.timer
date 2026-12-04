@@ -1,0 +1,11 @@
+# systemd USER timer (dev VPS): runs the env sync every 5 minutes. See docs/env-sync.md.
+[Unit]
+Description=Prediclean: sync shared AI settings dev <-> prod every 5 minutes
+
+[Timer]
+OnBootSec=3min
+OnUnitInactiveSec=5min
+RandomizedDelaySec=20s
+
+[Install]
+WantedBy=timers.target
