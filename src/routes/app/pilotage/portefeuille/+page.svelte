@@ -6,7 +6,7 @@
 	let { data }: PageProps = $props();
 	const pf = $derived(data.pf);
 	const solo = $derived(data.profile === 'solo');
-	const FLAG: Record<string, string> = $derived({ below_goal: 'sous l’objectif', overrun: 'durée dépassée', neighbour_lost: 'voisins partis', renewal: 'renouvellement', missing_price: 'prix à définir', thin: solo ? 'peu rentable' : 'marge mince' });
+	const FLAG: Record<string, string> = $derived({ below_goal: 'sous l’objectif', overrun: 'durée dépassée', neighbour_lost: 'voisins perdus', renewal: 'renouvellement', missing_price: 'prix à définir', thin: solo ? 'peu rentable' : 'marge mince' });
 	// solo: per hour actually worked (the visit's hours plus their share of unbilled time)
 	const perWorked = (cents: number, minutes: number) => (minutes > 0 ? formatEur(Math.round((cents * 60 * (1 - pf.unbilledShareBp / 10000)) / minutes)) : '–');
 	let open = $state<number | null>(null);
@@ -15,7 +15,7 @@
 <svelte:head><title>{solo ? 'Mes contrats' : 'Portefeuille'} · Prediclean</title></svelte:head>
 
 <h1>{solo ? 'Mes contrats : ce que chacun vous laisse' : 'Portefeuille'}</h1>
-<p class="muted lead">Toute l’activité du {formatDateFr(pf.from, { day: 'numeric', month: 'long' })} au {formatDateFr(pf.to, { day: 'numeric', month: 'long' })}, calculée sur les vraies journées. Chaque contrat porte sa part des trajets partagés (somme exacte) ; à côté, son détour marginal dit ce que la tournée perdrait sans lui.</p>
+<p class="muted lead">Toute l’activité du {formatDateFr(pf.from, { day: 'numeric', month: 'long' })} au {formatDateFr(pf.to, { day: 'numeric', month: 'long' })}, calculée sur les vraies journées. Chaque contrat porte sa part des trajets partagés (somme exacte) ; à côté, son détour marginal indique ce que la tournée économiserait sans lui.</p>
 
 <section class="panel">
 	<dl class="sum">
@@ -26,7 +26,7 @@
 		<div><dt>Écart à l’objectif</dt><dd class="num" class:neg={pf.total.gapToTargetCents < 0}>{formatSignedEur(pf.total.gapToTargetCents)}</dd></div>
 	</dl>
 	<p class="small">
-		Rapprochement des trajets : journées routées {formatMinutes(pf.reconciliation.routedTravelMin)}, parts réparties {formatMinutes(pf.reconciliation.allocatedTravelMin)}, somme des détours marginaux {formatMinutes(pf.reconciliation.incrementalTravelMin)}.
+		Rapprochement des trajets : trajets calculés des journées {formatMinutes(pf.reconciliation.routedTravelMin)}, parts réparties {formatMinutes(pf.reconciliation.allocatedTravelMin)}, somme des détours marginaux {formatMinutes(pf.reconciliation.incrementalTravelMin)}.
 		{pf.reconciliation.explanation}
 	</p>
 	<p class="small muted">Règle de répartition : {pf.rule}</p>

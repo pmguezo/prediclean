@@ -23,7 +23,7 @@
 	<h1>Devis</h1>
 	<a class="btn primary" href="/app/simuler">Nouveau devis</a>
 </div>
-<p class="muted">Chaque devis garde ses versions : une version envoyée est figée, une modification crée la suivante. « Envoyé » est ce que vous déclarez avoir envoyé.</p>
+<p class="muted">Chaque devis garde ses versions : une version envoyée est figée, une modification crée la suivante. « Envoyé » signifie que vous avez indiqué l’avoir envoyé.</p>
 
 <div class="filters" role="group" aria-label="Filtrer par statut">
 	<button class="btn small" aria-pressed={filter === ''} onclick={() => (filter = '')}>Tous ({data.quotes.length})</button>
@@ -46,7 +46,7 @@
 						<td>{q.customer ?? '–'}</td>
 						<td><span class="tag {LABELS[q.status]?.[1] ?? ''}">{LABELS[q.status]?.[0] ?? q.status}</span>{#if q.status === 'sent' && q.validUntil}<span class="small muted"> jusqu’au {formatDateFr(q.validUntil, { day: 'numeric', month: 'short' })}</span>{/if}</td>
 						<td class="r num">
-							{#if q.priceStatus === 'free'}gratuit{:else if q.priceCents === null}<span class="tag warn">prix à définir</span>{:else}{formatEur(q.priceCents)} <span class="small muted">{unit(q.billingMode)}</span>{/if}
+							{#if q.priceStatus === 'free'}offert{:else if q.priceCents === null}<span class="tag warn">prix à définir</span>{:else}{formatEur(q.priceCents)} <span class="small muted">{unit(q.billingMode)}</span>{/if}
 						</td>
 						<td class="r num">{q.floorCents !== null ? formatEur(q.floorCents) : '–'}</td>
 						<td class="small">{q.updatedAt?.slice(0, 10).split('-').reverse().join('/')}</td>

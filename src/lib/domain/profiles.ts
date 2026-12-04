@@ -18,19 +18,19 @@ export interface ProfileInfo {
 export const PROFILES: Record<BusinessProfile, ProfileInfo> = {
 	solo: {
 		id: 'solo',
-		label: 'Microentrepreneur·e assurant seul·e ses tournées et chantiers',
-		short: 'Seul·e',
+		label: 'Micro-entreprise, sans salarié ni sous-traitant',
+		short: 'En solo',
 		who: 'Vous faites vous-même tous vos passages.'
 	},
 	renfort: {
 		id: 'renfort',
-		label: 'Microentreprise ou EURL faisant appel à la sous-traitance ou à l’emploi ponctuel',
-		short: 'Avec renfort',
+		label: 'Micro-entreprise ou EURL qui sous-traite ou embauche ponctuellement',
+		short: 'Avec des renforts',
 		who: 'Vous êtes sur le terrain et confiez une partie du travail à des partenaires ou à des renforts ponctuels.'
 	},
 	equipe: {
 		id: 'equipe',
-		label: 'Entreprise de nettoyage employant plusieurs salariés',
+		label: 'Entreprise de propreté avec plusieurs salariés',
 		short: 'Avec salariés',
 		who: 'Vous employez des salariés, organisés en équipes avec leurs véhicules.'
 	}

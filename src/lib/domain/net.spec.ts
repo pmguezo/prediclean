@@ -108,7 +108,7 @@ describe('net earnings: micro-entrepreneur (BIC services, artisan)', () => {
 		expect(netFloorPrice(p, job, 1500)).toBe(4382);
 		const at = jobEconomics(p, { ...job, revenueCents: 4382 });
 		expect(at.perWorkedHourCents).toBe(1500);
-		expect(at.lines.filter((l) => l.kind === 'proportional').map((l) => l.label)).toEqual(['Cotisations sociales', 'Formation professionnelle (CFP)', 'Taxe chambre de métiers', 'Impôt sur le revenu (versement libératoire)']);
+		expect(at.lines.filter((l) => l.kind === 'proportional').map((l) => l.label)).toEqual(['Cotisations sociales', 'Formation professionnelle (CFP)', 'Taxe pour frais de chambre de métiers', 'Impôt sur le revenu (versement libératoire)']);
 	});
 
 	it('fixture N5 — renfort: a 60 € visit handed to a subcontractor at 40 €, contributions on the full 60 €', () => {

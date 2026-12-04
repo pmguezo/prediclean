@@ -10,7 +10,7 @@
 	const monthLabel = $derived(new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(h.from + 'T00:00:00Z')));
 	const share = (part: number, total: number) => (total > 0 ? Math.max(0, Math.min(100, (part / total) * 100)) : 0);
 	const hours = (m: number) => `${(Math.round(m / 6) / 10).toLocaleString('fr-FR')} h`;
-	const FLAG: Record<string, string> = $derived({ below_goal: 'sous l’objectif', overrun: 'durée dépassée', neighbour_lost: 'voisins partis', renewal: 'renouvellement', missing_price: 'prix à définir', thin: data.profile === 'solo' ? 'peu rentable' : 'marge mince' });
+	const FLAG: Record<string, string> = $derived({ below_goal: 'sous l’objectif', overrun: 'durée dépassée', neighbour_lost: 'voisins perdus', renewal: 'renouvellement', missing_price: 'prix à définir', thin: data.profile === 'solo' ? 'peu rentable' : 'marge mince' });
 	const CAT: Record<string, string> = { supplies: 'Fournitures', other: 'Parking, autres', vehicle: 'Véhicule (carburant, entretien)', subcontract: 'Sous-traitance', payroll: 'Salaires', charges: 'Charges sur le CA', fixed: 'Frais fixes', tax: 'Impôts et taxes', purchase: 'Achats' };
 	function month(n: number) {
 		const [y, m] = h.from.split('-').map(Number);
@@ -72,7 +72,7 @@
 	{/if}
 
 	<section class="panel card wide" aria-labelledby="h-att">
-		<h2 id="h-att">Contrats à regarder</h2>
+		<h2 id="h-att">Contrats à surveiller</h2>
 		{#if h.attention.length === 0}
 			<p>Aucun contrat ne ressort sur les 4 prochaines semaines.</p>
 		{:else}

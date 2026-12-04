@@ -65,22 +65,22 @@
 <section class="panel">
 	<h2>Prestations de cette version</h2>
 	{#if q.revision.lines.length === 0}
-		<p>Aucune prestation encore. <a href={resimulate}>Simuler un créneau</a> pour compléter ce devis.</p>
+		<p>Aucune prestation pour l’instant. <a href={resimulate}>Simuler un créneau</a> pour compléter ce devis.</p>
 	{/if}
 	{#each q.revision.lines as l (l.key)}
 		<div class="line">
 			<p><strong>{l.label ?? describeRecurrence(l.recurrence as Recurrence)}</strong>, {formatMinutes(l.duration_min)} sur place{l.fixed_start !== null ? `, à ${minutesToHHMM(l.fixed_start)}` : l.preferred_start !== null ? `, vers ${minutesToHHMM(l.preferred_start)}` : ''}. À partir du {formatDateFr(l.start_date)}{l.end_date ? ` jusqu’au ${formatDateFr(l.end_date)}` : ''}.</p>
 			<p>
 				Prix :
-				{#if l.price_status === 'free'}<strong>gratuit (0 € voulu)</strong>
+				{#if l.price_status === 'free'}<strong>offert (0 €)</strong>
 				{:else if l.price_status === 'missing'}<span class="tag warn">prix à définir</span>
 				{:else}<strong>{formatEur(l.price_cents ?? 0)} HT {MODE[l.billing_mode]}</strong>{/if}
 				{#if l.billing_mode === 'monthly'}<br /><span class="small muted">{PRORATION_LABELS[l.proration as ProrationRule]}</span>{/if}
 			</p>
 			{#if l.floor}
 				<p class="small">
-					Prix minimum recalculé par le serveur : <strong>{formatEur(l.floor.floorCents)}</strong> par passage (coût inclus {formatEur(l.floor.totalCostCents)}).
-					{#if l.facts}Route en plus {formatSignedMinutes(l.facts.deltaTravelMin)}, {formatKm(l.facts.deltaMeters)}, simulée le {formatDateFr(l.facts.date)}{l.facts.uncertain ? ' (trajet estimé)' : ''}.{/if}
+					Prix minimum recalculé par le serveur : <strong>{formatEur(l.floor.floorCents)}</strong> par passage (coût total {formatEur(l.floor.totalCostCents)}).
+					{#if l.facts}Trajet en plus {formatSignedMinutes(l.facts.deltaTravelMin)}, {formatKm(l.facts.deltaMeters)}, simulée le {formatDateFr(l.facts.date)}{l.facts.uncertain ? ' (trajet estimé)' : ''}.{/if}
 				</p>
 				<details class="small">
 					<summary>Détail du prix minimum</summary>
@@ -97,7 +97,7 @@
 {#if q.revisions.some((r) => r.state === 'issued')}
 	<section class="panel">
 		<h2>Documents</h2>
-		<p class="small muted">Produits à partir de la dernière version émise (figée). Vous les envoyez vous-même : rien n’est expédié par Prediclean.</p>
+		<p class="small muted">Générés à partir de la dernière version émise (figée). Vous les envoyez vous-même : rien n’est expédié par Prediclean.</p>
 		<div class="actions">
 			<a class="btn" href="/api/quotes/{q.id}/pdf?rev={[...q.revisions].reverse().find((r) => r.state === 'issued')?.rev}">Devis PDF</a>
 			{#if q.siteId}<a class="btn" href="/api/quotes/{q.id}/pdf?doc=cahier">Cahier des charges PDF</a>{/if}
@@ -111,7 +111,7 @@
 		<p>Ce devis est accepté{q.acceptedAt ? ` depuis le ${q.acceptedAt.slice(0, 10).split('-').reverse().join('/')}` : ''}. Il est dans votre tournée ({q.contracts.length} contrat(s)).</p>
 	{:else}
 		<div class="actions">
-			<a class="btn" href={resimulate}>Modifier (re-simuler)</a>
+			<a class="btn" href={resimulate}>Modifier (nouvelle simulation)</a>
 			{#if q.status === 'draft'}
 				<span class="inline">
 					<label class="small" for="d-valid">Valable jusqu’au</label>
@@ -155,7 +155,7 @@
 					<td>{r.state === 'issued' ? 'figée' : 'brouillon'}</td>
 					<td>{r.createdAt.slice(0, 10).split('-').reverse().join('/')}</td>
 					<td>{r.issuedAt ? r.issuedAt.slice(0, 10).split('-').reverse().join('/') : '–'}</td>
-					<td class="r num">{r.priceStatus === 'free' ? 'gratuit' : r.priceCents === null ? 'à définir' : formatEur(r.priceCents)}</td>
+					<td class="r num">{r.priceStatus === 'free' ? 'offert' : r.priceCents === null ? 'à définir' : formatEur(r.priceCents)}</td>
 					<td class="r num">{r.floorCents !== null ? formatEur(r.floorCents) : '–'}</td>
 				</tr>
 			{/each}

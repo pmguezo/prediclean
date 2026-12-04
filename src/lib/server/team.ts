@@ -253,7 +253,7 @@ export function respondOffer(b: number, offerId: number, workerId: number, accep
 			run(`UPDATE offer SET status = 'superseded', responded_at = datetime('now') WHERE id = ?`, o.id);
 			throw new ConflictError('Un autre partenaire a accepté ce passage juste avant vous.');
 		}
-		if (o.date < todayParis()) throw new ConflictError('Ce passage est passé.');
+		if (o.date < todayParis()) throw new ConflictError('Ce passage a déjà eu lieu.');
 		run(`UPDATE offer SET status = 'accepted', responded_at = datetime('now'), responded_by = ? WHERE id = ?`, actor, o.id);
 		run(`UPDATE offer SET status = 'superseded' WHERE contract_id = ? AND date = ? AND status = 'pending' AND id != ?`, o.contract_id, o.date, o.id);
 		const row = one<{ id: number }>(`SELECT id FROM visit WHERE contract_id = ? AND date = ?`, o.contract_id, o.date);
@@ -268,7 +268,7 @@ export function withdrawOffer(b: number, offerId: number, actor: string | null) 
 	return tx(() => {
 		const o = one<{ id: number; contract_id: number; date: string; status: string; worker_id: number }>(`SELECT id, contract_id, date, status, worker_id FROM offer WHERE id = ? AND business_id = ?`, offerId, b);
 		if (!o) throw new ValidationError('Offre introuvable.');
-		if (!['pending', 'accepted'].includes(o.status)) throw new ConflictError('Offre déjà close.');
+		if (!['pending', 'accepted'].includes(o.status)) throw new ConflictError('Offre déjà clôturée.');
 		run(`UPDATE offer SET status = 'withdrawn', responded_at = datetime('now'), responded_by = ? WHERE id = ?`, actor, o.id);
 		if (o.status === 'accepted') run(`UPDATE visit SET worker_id = NULL WHERE contract_id = ? AND date = ? AND worker_id = ?`, o.contract_id, o.date, o.worker_id);
 		return { ok: true, wasAccepted: o.status === 'accepted' };

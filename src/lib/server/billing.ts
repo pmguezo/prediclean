@@ -13,8 +13,8 @@ import { endOfMonth, minutesToHHMM, todayParis } from '#lib/domain/dates.ts';
 
 export const BILLING_COLUMNS = [
 	['id_export', 'Identifiant stable de la ligne : PRED-<contrat>-<AAAAMM>. Le même mois réexporté donne les mêmes identifiants.'],
-	['periode_debut', 'Premier jour de la période de service (AAAA-MM-JJ)'],
-	['periode_fin', 'Dernier jour de la période de service'],
+	['periode_debut', 'Premier jour de la période facturée (AAAA-MM-JJ)'],
+	['periode_fin', 'Dernier jour de la période facturée'],
 	['client', 'Donneur d’ordre (syndic, entreprise)'],
 	['client_siret', 'SIRET du client s’il est connu'],
 	['site', 'Lieu d’intervention'],
@@ -42,7 +42,7 @@ export function billingExport(b: number, month: string, opts: { today?: string }
 	const from = `${month}-01`;
 	const to = endOfMonth(from);
 	const today = opts.today ?? todayParis();
-	if (from > today) throw new ValidationError('On n’exporte pas un mois qui n’a pas commencé.');
+	if (from > today) throw new ValidationError('Impossible d’exporter un mois qui n’a pas encore commencé.');
 	const s = getSettings(b);
 	return tx(() => {
 		const rec = receivables(b, from, to, null, { today });

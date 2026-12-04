@@ -146,16 +146,16 @@
 			{/each}
 		</fieldset>
 		<div class="grid-2">
-			<TimeInput id="ds" label="Je peux partir à partir de" bind:minutes={dayStart} />
+			<TimeInput id="ds" label="Je peux partir dès" bind:minutes={dayStart} />
 			<TimeInput id="de" label="Je dois être rentré·e avant" bind:minutes={dayEnd} />
 		</div>
 		<h3>Pauses</h3>
-		<p class="muted small">Une pause se prend dans une fenêtre : par exemple 45 min de déjeuner entre 12:00 et 14:00.</p>
+		<p class="muted small">Chaque pause se place dans une plage horaire : par exemple 45 min de déjeuner entre 12 h et 14 h.</p>
 		{#each breaks as b, i (i)}
 			<div class="break">
 				<div class="field"><label for="bl{i}">Nom</label><input id="bl{i}" type="text" bind:value={b.label} /></div>
-				<TimeInput id="bs{i}" label="Pas avant" bind:minutes={b.start} />
-				<TimeInput id="be{i}" label="Finie avant" bind:minutes={b.end} />
+				<TimeInput id="bs{i}" label="Au plus tôt à" bind:minutes={b.start} />
+				<TimeInput id="be{i}" label="Terminée avant" bind:minutes={b.end} />
 				<div class="field">
 					<label for="bd{i}">Durée</label>
 					<div class="unit-input"><input id="bd{i}" type="number" min="0" max="600" bind:value={b.duration} /><span class="unit">min</span></div>
@@ -166,8 +166,8 @@
 		<button type="button" class="btn small" onclick={() => (breaks = [...breaks, { label: 'Pause', start: 600, end: 660, duration: 15 }])}>Ajouter une pause</button>
 		{/if}
 		<div class="field" style="margin-top:1rem">
-			<label for="buf">Marge entre deux chantiers</label>
-			<span class="hint">Temps gardé libre après chaque passage (ranger, se garer, imprévus).</span>
+			<label for="buf">Battement entre deux chantiers</label>
+			<span class="hint">Temps laissé libre après chaque passage (ranger, se garer, imprévus).</span>
 			<div class="unit-input"><input id="buf" type="number" min="0" max="120" bind:value={bufferMin} /><span class="unit">min</span></div>
 		</div>
 	</section>
@@ -229,7 +229,7 @@
 			<MoneyInput id="ohh" label="Frais généraux par heure engagée" unit="€ / heure" bind:cents={ohHour} hint="Téléphone, assurance pro, comptable… ramenés à vos heures" />
 			<MoneyInput id="ohv" label="Frais généraux par passage" unit="€ / passage" bind:cents={ohVisit} />
 		</div>
-		<label class="check"><input type="checkbox" bind:checked={paidWaiting} /> Compter l’attente créée par un chantier (attendre l’ouverture d’un créneau) comme du temps de travail</label>
+		<label class="check"><input type="checkbox" bind:checked={paidWaiting} /> Compter comme du temps de travail l’attente imposée par un chantier (attendre l’ouverture de l’accès)</label>
 		<div class="field" style="margin-top:1rem">
 			<label for="region">Zone de départ de la carte</label>
 			<input id="region" type="text" bind:value={regionName} />
@@ -249,7 +249,7 @@
 				<div class="field">
 					<label for="id-vat">TVA</label>
 					<select id="id-vat" bind:value={identity.vatRegime}>
-						<option value="franchise">Franchise en base (pas de TVA facturée)</option>
+						<option value="franchise">Franchise en base de TVA (pas de TVA facturée)</option>
 						<option value="assujetti">Je facture la TVA</option>
 					</select>
 				</div>
@@ -261,7 +261,7 @@
 				<div class="field"><label for="id-val">Validité des devis</label><div class="unit-input"><input id="id-val" type="number" min="1" max="365" bind:value={identity.quoteValidityDays} /><span class="unit">jours</span></div></div>
 				<div class="field"><label for="id-pay">Conditions de paiement</label><input id="id-pay" type="text" placeholder="à 30 jours fin de mois" bind:value={identity.paymentTerms} /></div>
 			</div>
-			<p class="small muted">Un client qui ne récupère pas la TVA (une copropriété, par exemple) paie le montant TTC : en franchise, ce montant est égal au HT. Les mentions imprimées sur le devis sont vérifiées au {'2 décembre 2026'} ; faites-les relire par votre expert-comptable.</p>
+			<p class="small muted">Un client qui ne récupère pas la TVA (une copropriété, par exemple) paie le montant TTC : en franchise, ce montant est égal au HT. Les mentions imprimées sur le devis sont à jour au {'2 décembre 2026'} ; faites-les relire par votre expert-comptable.</p>
 		</section>
 		<section class="panel">
 			<h2>À partir de quand ?</h2>

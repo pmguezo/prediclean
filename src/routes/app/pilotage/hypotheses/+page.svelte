@@ -130,7 +130,7 @@
 			{#if microTax}
 			<div class="field">
 				<span class="lbl">Charges proportionnelles au chiffre d’affaires</span>
-				<p><strong>{(chargePct).toLocaleString('fr-FR')} %</strong> <span class="small muted">calculées depuis votre statut (cotisations, CFP, taxe de chambre, impôt)</span></p>
+				<p><strong>{(chargePct).toLocaleString('fr-FR')} %</strong> <span class="small muted">calculées depuis votre statut (cotisations, CFP, taxe pour frais de chambre, impôt)</span></p>
 			</div>
 			{:else}
 			<div class="field">
@@ -156,7 +156,7 @@
 	</section>
 
 	<details class="panel" bind:open={advanced}>
-		<summary>Avancé : {profile === 'solo' ? 'réserve pour imprévus' : 'réserve commerciale'}</summary>
+		<summary>Option avancée : {profile === 'solo' ? 'réserve pour imprévus' : 'réserve commerciale'}</summary>
 		<div class="field narrow"><label for="r">Réserve visée sur le prix de vente</label><div class="unit-input"><input id="r" type="number" min="0" max="80" step="0.5" bind:value={reservePct} /><span class="unit">% du prix HT</span></div></div>
 		<p class="small muted">Le prix cible devient coût ÷ (1 − charges − réserve), arrondi au centime supérieur. Avec les hypothèses d’origine (24 €/h, 0 % de charges, 20 % de réserve), l’exemple à 40 € de coût donne toujours 50 € HT.</p>
 	</details>

@@ -45,7 +45,7 @@
 			Ensemble, le {WEEKDAY_LABELS[weekday - 1]} : <strong>{formatSignedMinutes(res.combined.deltaTravelMin)}</strong> de route, prix minimum total <strong>{formatEur(res.combined.floorTotalCents)}</strong> HT par semaine{res.combined.uncertain ? ' (trajets en partie estimés)' : ''}.
 			Séparément : {formatSignedMinutes(res.separate.deltaTravelMin)} et {formatEur(res.separate.floorTotalCents)}.
 		</p>
-		<ul class="small">{#each res.buildings as x (x.rnicId)}<li>{x.name} : {x.feasible ? `vers ${minutesToHHMM(x.start!)}, minimum ${formatEur(x.floorCents ?? 0)}` : 'ne rentre pas dans la journée'}</li>{/each}</ul>
+		<ul class="small">{#each res.buildings as x (x.rnicId)}<li>{x.name} : {x.feasible ? `vers ${minutesToHHMM(x.start!)}, minimum ${formatEur(x.floorCents ?? 0)}` : 'ne tient pas dans la journée'}</li>{/each}</ul>
 		<p class="small muted">{res.note}</p>
 	{/if}
 </details>

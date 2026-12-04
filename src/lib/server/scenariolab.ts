@@ -22,7 +22,7 @@ export const ACTIONS: { kind: ActionKind; label: string; hint: string }[] = [
 	{ kind: 'move_round', label: 'Déplacer une tournée', hint: 'Changer le jour d’un contrat à partir d’une date' },
 	{ kind: 'lose_client', label: 'Perdre un client', hint: 'Arrêter un contrat (ou tous ceux d’un client)' },
 	{ kind: 'reprice', label: 'Revaloriser un contrat', hint: 'Nouveau prix à partir d’une date' },
-	{ kind: 'add_hours', label: 'Ajouter des heures salariées', hint: 'Embaucher ou augmenter des heures' }
+	{ kind: 'add_hours', label: 'Ajouter des heures salariées', hint: 'Embaucher ou augmenter le temps de travail' }
 ];
 
 export interface ActionInput {
@@ -294,7 +294,7 @@ export function contractSensitivity(b: number, contractId: number, input: Sensit
 			return {
 				input,
 				label: 'Délai de paiement',
-				note: 'Un délai de paiement déplace les encaissements dans le temps : il ne change pas le chiffre d’affaires gagné ni ce qui reste pour votre temps. Voyez son effet dans la trésorerie.',
+				note: 'Un délai de paiement déplace les encaissements dans le temps : il ne change pas le chiffre d’affaires réalisé ni ce qui reste pour votre temps. Voyez son effet dans la trésorerie.',
 				base,
 				points: [0, 30, 45, 60, 90].map((d) => ({ input: d, result: base })),
 				crossing: null,

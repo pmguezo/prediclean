@@ -63,7 +63,7 @@
 			result = j;
 			key = crypto.randomUUID();
 		} catch {
-			err = 'Connexion perdue : renvoyez, la journée ne sera pas clôturée deux fois.';
+			err = 'Connexion perdue : renvoyez le formulaire, la journée ne sera pas clôturée deux fois.';
 		} finally {
 			busy = false;
 		}
@@ -122,7 +122,7 @@
 			<div class="grid-2">
 				<div>
 					<label class="check"><input type="checkbox" bind:checked={useRealKm} /> J’ai relevé les kilomètres</label>
-					{#if useRealKm}<div class="field"><label for="km">Kilomètres du véhicule ce jour</label><div class="unit-input"><input id="km" type="number" min="0" step="0.1" bind:value={km} /><span class="unit">km</span></div></div>
+					{#if useRealKm}<div class="field"><label for="km">Kilomètres parcourus ce jour-là</label><div class="unit-input"><input id="km" type="number" min="0" step="0.1" bind:value={km} /><span class="unit">km</span></div></div>
 					{:else}<p class="small muted">Estimation retenue : {formatKm(day.meters)} (marquée « estimé »).</p>{/if}
 				</div>
 				<div>

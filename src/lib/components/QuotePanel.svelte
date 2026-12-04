@@ -245,7 +245,7 @@
 			option.deltaTravelMin > 0.5
 				? `Cela ajoute ${Math.round(option.deltaTravelMin)} minutes de route à ma tournée.`
 				: option.deltaTravelMin < -0.5
-					? `Cela raccourcit même ma route de ${Math.round(-option.deltaTravelMin)} minutes.`
+					? `Cela raccourcit même ma tournée de ${Math.round(-option.deltaTravelMin)} minutes.`
 					: 'Cela ne rallonge pas ma route.';
 		return `Je peux venir ${when}. ${travel} Avec ma valeur horaire, mes fournitures ${solo ? 'et une réserve pour les imprévus' : 'et la marge que je vise'}, mon minimum est de ${formatEurShort(floorInUnit ?? result.r.floorCents)} ${unitLabel}.`;
 	});
@@ -506,7 +506,7 @@
 		}
 		message = '';
 		if ((kind === 'confirm' || kind === 'sent') && price === null && !free) {
-			errorMsg = 'Indiquez le prix convenu (ou cochez « passage gratuit ») avant de continuer. Un brouillon peut rester sans prix.';
+			errorMsg = 'Indiquez le prix convenu (ou cochez « passage offert ») avant de continuer. Un brouillon peut rester sans prix.';
 			return;
 		}
 		if (kind === 'confirm' && !confirm('Ajouter ce chantier à votre tournée confirmée ? Il comptera dans vos prévisions.')) return;
@@ -567,10 +567,10 @@
 				<span class="unit">{unitLabel}</span>
 			</div>
 			<dl class="facts">
-				<div><dt>Route en plus</dt><dd class="num">{formatSignedMinutes(option.deltaTravelMin)} · {option.deltaMeters >= 0 ? '+' : '−'}{formatKm(Math.abs(option.deltaMeters))}</dd></div>
+				<div><dt>Trajet en plus</dt><dd class="num">{formatSignedMinutes(option.deltaTravelMin)} · {option.deltaMeters >= 0 ? '+' : '−'}{formatKm(Math.abs(option.deltaMeters))}</dd></div>
 				<div><dt>Temps à réserver en plus</dt><dd class="num">{formatSignedMinutes(option.deltaCommittedMin)}</dd></div>
 				<div><dt>Sur place</dt><dd class="num">{formatMinutes(option.onSiteMin)}</dd></div>
-				<div><dt>Attente créée</dt><dd class="num">{formatSignedMinutes(option.deltaWaitMin)}</dd></div>
+				<div><dt>Attente ajoutée</dt><dd class="num">{formatSignedMinutes(option.deltaWaitMin)}</dd></div>
 			</dl>
 		</div>
 		{#if option.uncertain}
@@ -635,7 +635,7 @@
 				{#each result.r.lines as l (l.key)}
 					<tr><td>{l.label}<br /><span class="small muted">{l.detail}</span></td><td class="r num">{formatEur(l.cents)}</td></tr>
 				{/each}
-				<tr class="total"><td>Coût inclus</td><td class="r num">{formatEur(result.r.totalCostCents)}</td></tr>
+				<tr class="total"><td>Coût total</td><td class="r num">{formatEur(result.r.totalCostCents)}</td></tr>
 				<tr><td>{reserveWord} : {formatPct(result.r.marginBp / 10000)} du prix<br /><span class="small muted">coût ÷ (1 − {formatPct(result.r.marginBp / 10000)}), arrondi au centime supérieur</span></td><td class="r num">{formatEur(result.r.floorCents - result.r.totalCostCents)}</td></tr>
 				<tr class="total"><td>Prix minimum par passage</td><td class="r num">{formatEur(result.r.floorCents)}</td></tr>
 			</tbody>
@@ -664,7 +664,7 @@
 			<MoneyInput id="q-ohh" label="Frais généraux par heure" unit="€ / h" bind:cents={ohHour} />
 			<MoneyInput id="q-ohv" label="Frais généraux par passage" unit="€" bind:cents={ohVisit} />
 		</div>
-		<label class="check"><input type="checkbox" bind:checked={paidWaiting} /> Compter l’attente créée comme du temps de travail</label>
+		<label class="check"><input type="checkbox" bind:checked={paidWaiting} /> Compter le temps d’attente ajouté comme du temps de travail</label>
 		<p class="small muted">Ces changements valent pour ce devis seulement. Pour les garder, modifiez vos réglages.</p>
 	</details>
 
@@ -800,8 +800,8 @@
 		{#if econ.standalone && econ.st}
 			<p class="small">
 				<strong>Sur cette tournée</strong> : {formatSignedMinutes(option.deltaTravelMin)} de route, prix qui rémunère votre travail {formatEur(econ.tp.work.reservePriceCents)}.
-				<strong>En aller-retour seul</strong> : {formatMinutes(econ.st.minutes)} de route{econ.st.uncertain ? ' (estimé)' : ''}, {formatEur(econ.standalone.work.reservePriceCents)}.
-				L’écart ({formatEur(econ.standalone.work.reservePriceCents - econ.tp.work.reservePriceCents)}) est ce que vous perdriez si vos voisins de tournée partaient.
+				<strong>En aller-retour dédié</strong> : {formatMinutes(econ.st.minutes)} de route{econ.st.uncertain ? ' (estimé)' : ''}, {formatEur(econ.standalone.work.reservePriceCents)}.
+				L’écart ({formatEur(econ.standalone.work.reservePriceCents - econ.tp.work.reservePriceCents)}) est ce que vous perdriez si les chantiers voisins de votre tournée s’arrêtaient.
 			</p>
 		{/if}
 	{:else}
@@ -818,7 +818,7 @@
 	<div class="grid-2">
 		<div>
 			<MoneyInput id="q-price" label="Prix proposé" unit={mode === 'per_visit' ? '€ HT / passage' : mode === 'hourly' ? '€ HT / h' : '€ HT / mois'} bind:cents={price} allowEmpty onfocus={() => ensureQuote().catch(() => {})} />
-			<label class="check small"><input type="checkbox" bind:checked={free} /> Passage gratuit (0 € voulu)</label>
+			<label class="check small"><input type="checkbox" bind:checked={free} /> Passage offert (0 €)</label>
 			{#if price === null && !free}<p class="small muted">Sans prix, le devis reste un brouillon « prix à définir » : il compte dans vos prévisions comme un manque, jamais comme 0 €.</p>{/if}
 		</div>
 		<div class="field">
@@ -850,7 +850,7 @@
 		<div class="field">
 			<label for="q-pro">Mois incomplets (début, fin, absences)</label>
 			<select id="q-pro" bind:value={proration}>
-				<option value="full">Forfait plein : le montant entier chaque mois avec au moins un passage</option>
+				<option value="full">Forfait complet : montant entier pour chaque mois comptant au moins un passage</option>
 				<option value="calendar_days">Prorata des jours du mois couverts par le contrat</option>
 				<option value="scheduled_visits">Prorata des passages prévus par rapport au mois complet</option>
 			</select>
@@ -872,7 +872,7 @@
 				<strong>Ce prix couvre votre minimum.</strong>
 			{/if}
 			<span>
-				Il vous reste {formatEur(check.contributionCents)} par passage une fois le coût inclus payé{#if check.contributionPerHourCents !== null}, soit
+				Il vous reste {formatEur(check.contributionCents)} par passage une fois le coût total couvert{#if check.contributionPerHourCents !== null}, soit
 					{formatEur(check.contributionPerHourCents)} par heure engagée en plus{/if}.
 				{#if check.marginAtPrice !== null && !solo}Marge réelle : {formatPct(check.marginAtPrice)}.{/if}
 			</span>
@@ -881,7 +881,7 @@
 
 	{#if frequency === 'weekly'}
 		<details class="assume">
-			<summary>Vérifier ce passage chaque semaine sur plusieurs semaines</summary>
+			<summary>Vérifier ce passage semaine après semaine</summary>
 			<div class="row">
 				<div class="field"><label for="q-h">Sur</label><div class="unit-input"><input id="q-h" type="number" min="1" max="26" bind:value={horizon} /><span class="unit">semaines</span></div></div>
 				<button class="btn" onclick={testRecurring} disabled={recurringLoading}>{recurringLoading ? 'Vérification…' : 'Vérifier les dates'}</button>
@@ -900,7 +900,7 @@
 				<details>
 					<summary class="small">Détail par date</summary>
 					<table class="data small">
-						<thead><tr><th>Date</th><th>Heure</th><th class="r">Route en plus</th><th class="r">Minimum</th></tr></thead>
+						<thead><tr><th>Date</th><th>Heure</th><th class="r">Trajet en plus</th><th class="r">Minimum</th></tr></thead>
 						<tbody>
 							{#each recurring.occurrences as o (o.date)}
 								<tr>
@@ -961,7 +961,7 @@
 			<div class="row">
 				<select aria-label="Facturation de la ligne" bind:value={x.mode}><option value="per_visit">par passage</option><option value="hourly">à l’heure</option><option value="monthly">par mois</option></select>
 				<MoneyInput id="x-p-{i}" label="Prix HT" bind:cents={x.price} allowEmpty />
-				<label class="small"><input type="checkbox" bind:checked={x.free} /> gratuit</label>
+				<label class="small"><input type="checkbox" bind:checked={x.free} /> offert</label>
 			</div>
 		</div>
 	{/each}
@@ -982,7 +982,7 @@
 	{#if quote}
 		<p class="small" role="status">
 			Devis <strong>{quote.ref}</strong>, version {quote.rev}{quote.status === 'sent' ? ' (envoyée, figée)' : ''} ·
-			{saveState === 'saving' ? 'enregistrement…' : saveState === 'saved' ? 'brouillon enregistré' : saveState === 'error' ? 'enregistrement en échec, réessayez' : 'brouillon'}
+			{saveState === 'saving' ? 'enregistrement…' : saveState === 'saved' ? 'brouillon enregistré' : saveState === 'error' ? 'échec de l’enregistrement, réessayez' : 'brouillon'}
 			{#if quote.revision?.floorCents != null}· plancher recalculé par le serveur : {formatEur(quote.revision.floorCents)}{/if}
 			· <a href="/app/devis/{quote.id}">ouvrir le devis</a>
 		</p>

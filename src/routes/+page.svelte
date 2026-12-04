@@ -45,8 +45,8 @@
 
 	const SECTIONS: { key: Key; title: string; lead: string }[] = [
 		{ key: 'carte', title: 'Trouver des immeubles à démarcher', lead: 'Autour d’un point, en temps de route, dans une zone dessinée ou près des tournées : la carte montre les copropriétés et les bureaux, et qui les gère.' },
-		{ key: 'devis', title: 'Du bâtiment au prix', lead: 'Le meilleur créneau de la semaine, la route en plus, le prix minimum, puis ce que le chantier rapporte vraiment.' },
-		{ key: 'semaine', title: 'La semaine et les tournées', lead: 'Le calendrier et la carte, toujours d’accord entre eux.' },
+		{ key: 'devis', title: 'De l’immeuble au prix', lead: 'Le meilleur créneau de la semaine, le détour, le prix minimum, puis ce que le chantier rapporte vraiment.' },
+		{ key: 'semaine', title: 'La semaine et les tournées', lead: 'Le calendrier et la carte, toujours synchronisés.' },
 		{ key: 'message', title: 'Écrire au syndic', lead: 'Un modèle rempli avec vos vrais chiffres. Ce qui manque reste visible, rien n’est inventé.' }
 	];
 </script>
@@ -68,7 +68,7 @@
 					<button class="btn pbtn" class:on={landing.current === id} aria-pressed={landing.current === id} title={PROFILES[id].label} onclick={() => choose(id)}>{PROFILES[id].short}</button>
 				{/each}
 			</div>
-			<p class="full small" aria-live="polite">{landing.current ? PROFILES[landing.current].label : 'Seul·e, avec des renforts ponctuels, ou avec des salariés.'}</p>
+			<p class="full small" aria-live="polite">{landing.current ? PROFILES[landing.current].label : 'En solo, avec des renforts ponctuels ou avec des salariés.'}</p>
 		</div>
 		<p class="small muted pilot">Accès sur invitation, sans inscription. Les exemples sont fictifs et tournent dans votre navigateur : rien n’est envoyé.</p>
 	</section>

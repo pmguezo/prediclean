@@ -84,7 +84,7 @@
 	</ul>
 	<div class="row">
 		<button type="button" class="btn small" onclick={() => (tasks = [...tasks, { label: '' }])}>+ tâche</button>
-		<button type="button" class="btn small ghost" onclick={() => (tasks = tasksFromQuantities(quantities))}>Regénérer à partir des quantités</button>
+		<button type="button" class="btn small ghost" onclick={() => (tasks = tasksFromQuantities(quantities))}>Régénérer à partir des quantités</button>
 	</div>
 	<h3>Tâches périodiques</h3>
 	{#each periodic as p, i (i)}

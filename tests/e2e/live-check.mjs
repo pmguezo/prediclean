@@ -101,7 +101,7 @@ check('UI shows +15 min of driving', /\+15 min/.test(q));
 check('UI shows +10 km', /\+10 km/.test(q));
 check('UI shows 30,00 € valued time', /Votre temps de trajet en plus[\s\S]*?6,00 €[\s\S]*?Votre temps sur place[\s\S]*?24,00 ?[\s\u202f\u00a0]?€/.test(q) || /30,00/.test(q), 'trajet 6 € + sur place 24 € = 30 €');
 check('UI shows 4,00 € vehicle cost', /Véhicule sur les km en plus[\s\S]*?4,00 ?[\s\u202f\u00a0]?€/.test(q));
-check('UI shows 40,00 € total cost', /Coût inclus\s*40,00 ?[\s\u202f\u00a0]?€/.test(q));
+check('UI shows 40,00 € total cost', /Coût total\s*40,00 ?[\s\u202f\u00a0]?€/.test(q));
 check('UI shows 50,00 € HT minimum', /Prix minimum par passage\s*50,00 ?[\s\u202f\u00a0]?€/.test(q) && /50,00 ?[\s\u202f\u00a0]?€/.test(await page.locator('.big strong').innerText()));
 await page.locator('#q-price').fill('55');
 await page.waitForTimeout(500);

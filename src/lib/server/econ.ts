@@ -62,7 +62,7 @@ export function profileDataAt(b: number, date: ISODate = todayParis()): ProfileD
 		d.turnoverChargeBp = r.totalBp;
 		d.turnoverParts = r.parts;
 		d.taxNotes = r.notes;
-		d.turnoverChargeSource = r.own.length ? `calcul micro-entrepreneur sourcé ; vos taux : ${r.own.join(', ')}` : 'calcul micro-entrepreneur sourcé (Urssaf, impots.gouv, service-public)';
+		d.turnoverChargeSource = r.own.length ? `calcul micro-entrepreneur selon les sources officielles ; vos taux : ${r.own.join(', ')}` : 'calcul micro-entrepreneur selon les sources officielles (Urssaf, impots.gouv, service-public)';
 	}
 	d.tax = tax;
 	return d;
@@ -177,7 +177,7 @@ export function saveTaxSetup(b: number, t: Partial<TaxSetup>, opts: { effectiveF
 			unbillableShareBp: u,
 			fixedAnnualCents: fixedAnnual,
 			turnoverChargeBp: rates ? rates.totalBp : (cur.tax?.regime === 'micro' ? 0 : cur.turnoverChargeBp),
-			turnoverChargeSource: rates ? 'calcul micro-entrepreneur sourcé' : cur.turnoverChargeSource,
+			turnoverChargeSource: rates ? 'calcul micro-entrepreneur selon les sources officielles' : cur.turnoverChargeSource,
 			ownerCompInPayroll: cur.ownerCompInPayroll,
 			targetMarginBp: cur.targetMarginBp,
 			paymentDelayDays: cur.paymentDelayDays
@@ -217,7 +217,7 @@ function validateTax(t: TaxSetup): TaxSetup {
 		overrides: {
 			socialBp: rate(t.overrides?.socialBp, 'Cotisations'),
 			cfpBp: rate(t.overrides?.cfpBp, 'CFP'),
-			chamberBp: rate(t.overrides?.chamberBp, 'Taxe de chambre'),
+			chamberBp: rate(t.overrides?.chamberBp, 'Taxe pour frais de chambre'),
 			vlBp: rate(t.overrides?.vlBp, 'Versement libératoire')
 		},
 		ownerContribBp: rate(t.ownerContribBp, 'Cotisations du dirigeant'),

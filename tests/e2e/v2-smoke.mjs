@@ -91,7 +91,7 @@ await page.fill('#sc-p', '62');
 await page.getByRole('button', { name: 'Simuler', exact: true }).click();
 await page.waitForSelector('th.alt', { timeout: 30000 });
 const cmpText = await page.locator('table.data').first().innerText();
-check('a reprice scenario is compared with the baseline', /Écart/.test(cmpText) && /CA gagné/.test(cmpText));
+check('a reprice scenario is compared with the baseline', /Écart/.test(cmpText) && /CA réalisé/.test(cmpText));
 const scs = (await api('/api/scenarios')).body.filter((x) => x.status === 'draft');
 for (const s of scs) await api('/api/scenarios/' + s.id, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'discard' }) });
 await page.screenshot({ path: (process.env.SHOTS ?? '/tmp') + '/v2-scenarios.png', fullPage: true });

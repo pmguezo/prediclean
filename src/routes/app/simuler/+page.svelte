@@ -196,7 +196,7 @@
 <svelte:head><title>Simuler un devis · Prediclean</title></svelte:head>
 
 <h1>Simuler un devis</h1>
-<p class="muted lead">Choisissez un chantier : Prediclean cherche où il rentre dans votre tournée, ce qu’il ajoute en route et le prix en dessous duquel il ne faut pas descendre.</p>
+<p class="muted lead">Choisissez un chantier : Prediclean cherche où il s’insère dans votre tournée, le détour qu’il ajoute et le prix en dessous duquel il ne faut pas descendre.</p>
 
 <div class="layout">
 	<form class="panel form" onsubmit={submit}>

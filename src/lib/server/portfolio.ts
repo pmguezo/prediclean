@@ -123,7 +123,7 @@ export function portfolio(b: number, from?: ISODate, to?: ISODate) {
 		const perVisitIncr = rs.length ? inc.travelMin / rs.length : 0;
 		if (qd !== undefined && perVisitIncr > qd * 1.5 + 5) {
 			flags.push('neighbour_lost');
-			messages.push(`Le détour coûte maintenant ${Math.round(perVisitIncr)} min par passage contre ${Math.round(qd)} min au devis : des voisins de tournée ont dû partir.`);
+			messages.push(`Le détour coûte maintenant ${Math.round(perVisitIncr)} min par passage contre ${Math.round(qd)} min au devis : des chantiers voisins de la tournée se sont sans doute arrêtés.`);
 		}
 		if (c?.end_date && c.end_date >= today && c.end_date <= addDays(today, 60)) {
 			flags.push('renewal');
@@ -154,7 +154,7 @@ export function portfolio(b: number, from?: ISODate, to?: ISODate) {
 				{ label: 'Déplacer', href: `/app/pilotage/scenarios?action=move&contract=${cid}` },
 				{ label: 'Sous-traiter', href: `/app/pilotage/scenarios?action=subcontract&contract=${cid}` },
 				{ label: 'Regrouper (même client)', href: `/app/carte?buyer=${encodeURIComponent(rs[0].customer ?? '')}` },
-				{ label: 'Arrêter au renouvellement', href: `/app/pilotage/scenarios?action=lose&contract=${cid}` }
+				{ label: 'Ne pas renouveler', href: `/app/pilotage/scenarios?action=lose&contract=${cid}` }
 			],
 			endDate: c?.end_date ?? null
 		});

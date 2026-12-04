@@ -97,8 +97,8 @@
 	}
 	const fmtInput = (x: number) => (sensInput === 'subcontract_rate' || sensInput === 'supplies' ? formatEur(x) : sensInput === 'payment_delay' ? `${x} j` : sensInput === 'visits' ? `${x}` : `${x} min`);
 	const ROWS: { label: string; get: (o: Outcome) => number; kind: 'eur' | 'min' }[] = [
-		{ label: 'CA gagné', get: (o) => o.measures.expectedEndCents, kind: 'eur' },
-		{ label: 'Coûts pertinents (charges, directs, dépenses ajoutées)', get: (o) => o.measures.directCents + o.measures.turnoverChargesCents + o.extraCostsCents, kind: 'eur' },
+		{ label: 'CA réalisé', get: (o) => o.measures.expectedEndCents, kind: 'eur' },
+		{ label: 'Coûts concernés (charges, coûts directs, dépenses ajoutées)', get: (o) => o.measures.directCents + o.measures.turnoverChargesCents + o.extraCostsCents, kind: 'eur' },
 		{ label: 'Ce qui reste pour votre temps', get: (o) => o.measures.forOwnerTimeCents - o.extraCostsCents, kind: 'eur' },
 		{ label: 'Votre temps', get: (o) => o.measures.ownerMinutes, kind: 'min' },
 		{ label: 'Encaissements attendus', get: (o) => o.receiptsCents, kind: 'eur' },
