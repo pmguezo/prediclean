@@ -66,21 +66,36 @@ export function keyStatus(b: number): { configured: boolean; source: 'workspace'
 	return { configured: false, source: null, updatedAt: null };
 }
 
-let priceCache: { at: number; free: Set<string> } | null = null;
+let priceCache: { at: number; free: Set<string>; structured: Set<string> } | null = null;
 export async function freeApprovedModels(): Promise<string[]> {
 	if (!priceCache || Date.now() - priceCache.at > 3600_000) {
 		const res = await fetch(`${API}/models`, { signal: AbortSignal.timeout(8000) });
 		if (!res.ok) throw new Error(`liste des modèles indisponible (HTTP ${res.status})`);
-		const json = (await res.json()) as { data: { id: string; pricing: Record<string, string> }[] };
+		const json = (await res.json()) as { data: { id: string; pricing: Record<string, string>; supported_parameters?: string[] }[] };
 		const free = new Set(
 			json.data.filter((m) => Object.values(m.pricing ?? {}).every((v) => v === '0' || v === '0.0' || Number(v) === 0)).map((m) => m.id)
 		);
-		priceCache = { at: Date.now(), free };
+		// Some free variants (e.g. nemotron-3-ultra:free) do not accept strict json_schema output.
+		const structured = new Set(json.data.filter((m) => m.supported_parameters?.includes('structured_outputs')).map((m) => m.id));
+		priceCache = { at: Date.now(), free, structured };
 	}
 	return APPROVED_FREE_MODELS.filter((m) => priceCache!.free.has(m));
 }
 
 export class AiUnavailable extends Error {}
+
+/** Parse a model reply as one JSON object, tolerating code fences or a short preamble. */
+export function parseJsonReply(content: string): unknown {
+	const t = content.replace(/^\s*```(?:json)?/i, '').replace(/```\s*$/, '').trim();
+	try {
+		return JSON.parse(t);
+	} catch {
+		const a = t.indexOf('{');
+		const z = t.lastIndexOf('}');
+		if (a >= 0 && z > a) return JSON.parse(t.slice(a, z + 1));
+		throw new Error('réponse non JSON');
+	}
+}
 
 /** Remove e-mails, phone numbers and SIRET-like numbers from free text. */
 export function redact(text: string): string {
@@ -104,22 +119,31 @@ async function complete(b: number, action: string, system: string, user: string,
 	if (models.length === 0) throw new AiUnavailable('Aucun modèle gratuit approuvé n’est disponible aujourd’hui : appel annulé (jamais de modèle payant).');
 	let lastErr = '';
 	for (const model of models) {
+		const strict = priceCache?.structured.has(model) ?? false;
+		const base = {
+			model,
+			provider: { allow_fallbacks: false, max_price: { prompt: 0, completion: 0, request: 0, image: 0 }, data_collection: allowDataCollection(b) ? 'allow' : 'deny' },
+			temperature: 0.2,
+			max_tokens: 1200
+		};
+		const msgUser = { role: 'user', content: user };
 		try {
 			const res = await fetch(`${API}/chat/completions`, {
 				method: 'POST',
 				signal: AbortSignal.timeout(45000),
 				headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', 'x-title': 'Prediclean pilot' },
-				body: JSON.stringify({
-					model,
-					provider: { allow_fallbacks: false, max_price: { prompt: 0, completion: 0, request: 0, image: 0 }, data_collection: allowDataCollection(b) ? 'allow' : 'deny' },
-					temperature: 0.2,
-					max_tokens: 1200,
-					messages: [
-						{ role: 'system', content: system },
-						{ role: 'user', content: user }
-					],
-					response_format: { type: 'json_schema', json_schema: { name: action, strict: true, schema } }
-				})
+				body: JSON.stringify(
+					strict
+						? { ...base, messages: [{ role: 'system', content: system }, msgUser], response_format: { type: 'json_schema', json_schema: { name: action, strict: true, schema } } }
+						: {
+								...base,
+								messages: [
+									{ role: 'system', content: `${system}\nRéponds uniquement par un objet JSON conforme à ce schéma, sans texte autour :\n${JSON.stringify(schema)}` },
+									msgUser
+								],
+								response_format: { type: 'json_object' }
+							}
+				)
 			});
 			if (res.status === 429) {
 				lastErr = 'quota gratuit épuisé pour le moment';
@@ -135,7 +159,7 @@ async function complete(b: number, action: string, system: string, user: string,
 			}
 			const json = (await res.json()) as { choices?: { message?: { content?: string } }[] };
 			const content = json.choices?.[0]?.message?.content ?? '';
-			const data = JSON.parse(content.replace(/^```(?:json)?|```$/g, '').trim());
+			const data = parseJsonReply(content);
 			run(`INSERT INTO ai_log (business_id, action, model, ok) VALUES (?, ?, ?, 1)`, b, action, model);
 			return { data, model };
 		} catch (e) {
