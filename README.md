@@ -29,6 +29,7 @@ Activity-code → category mapping is versioned in `src/lib/domain/categories.ts
 | Task | Command |
 | --- | --- |
 | Deploy current checkout | `scripts/deploy.sh` (build, pre-deploy backup, restart `prediclean-preview`, health check) |
+| Auto-deploy new `main` commits (dev VPS) | systemd user timer `prediclean-sync.timer`, every 2 min, never touches a feature branch or uncommitted work; see `docs/dev-sync.md` |
 | Provision tester (once; reuses existing) | `cd ~/prediclean-preview && node --env-file=.env scripts/tester.ts provision` |
 | Reset tester password | `node --env-file=.env scripts/tester.ts reset-password` (new password written to `~/prediclean-data/secrets/tester-credentials.txt`, mode 600; all sessions closed) or `… reset-password --stdin` |
 | Tester status | `node --env-file=.env scripts/tester.ts status` |

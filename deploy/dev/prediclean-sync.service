@@ -1,0 +1,13 @@
+# systemd USER unit (dev VPS): install into ~/.config/systemd/user/. See docs/dev-sync.md.
+[Unit]
+Description=Prediclean dev: deploy new commits from origin/main
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/home/ubuntu/.local/bin/prediclean-sync-dev
+# Builds must stay well below the box's RAM (see the 2026-12-02 OOM incident).
+MemoryHigh=3G
+MemoryMax=4G
+TimeoutStartSec=20min
+Nice=10
