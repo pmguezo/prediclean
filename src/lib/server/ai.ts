@@ -364,7 +364,7 @@ export async function draftEmail(b: number, input: { template: { subject: string
 	const { data, model } = await complete(
 		b,
 		'draft_email',
-		'Tu reformules un court courriel de prospection B2B en français, poli et concret (120 mots maximum), à partir du modèle de la personne. Garde EXACTEMENT les champs entre doubles accolades (ex. {{destinataire}}, {{immeuble}}, {{mon_nom}}) sans les remplir ni en inventer d’autres. Garde la phrase permettant de refuser les prochains messages. Réponds en JSON.',
+		'Tu reformules un court courriel de prospection B2B en français, poli et concret (120 mots maximum), à partir du modèle de la personne. Garde EXACTEMENT les champs entre doubles accolades (ex. {{destinataire}}, {{immeuble}}, {{mon_nom}}) sans les remplir ni en inventer d’autres. Garde la phrase permettant de refuser les prochains messages. Tu ne connais pas le genre de la personne qui écrit : évite les tournures accordées à la première personne (pas de « ravi » ni de « disponible » ; écris plutôt « Au plaisir d’échanger avec vous » ou « Je reste à votre disposition »). Relis l’orthographe, les élisions (« me l’indiquer ») et la ponctuation française avant de répondre. Réponds en JSON.',
 		JSON.stringify({ modele: { objet: redact(input.template.subject), message: redact(input.template.body) }, contexte: input.context }),
 		schema
 	);
