@@ -36,7 +36,7 @@
 	</div>
 	{#if err}<p class="notice danger small">{err}</p>{/if}
 	{#if preview}
-		<p class="small">{preview.rows.length} ligne(s), {formatEur(preview.totalHtCents)} HT.{#if preview.missing.length} Non exportés (prix à définir) : {preview.missing.map((x) => x.site).join(', ')}.{/if}</p>
+		<p class="small">{preview.rows.length} ligne(s), {formatEur(preview.totalHtCents)} HT.{#if preview.missing.length}{' '}Non exportés (prix à définir) : {preview.missing.map((x) => x.site).join(', ')}.{/if}</p>
 		<div class="scroll"><table class="data small"><thead><tr><th>ID</th><th>Client</th><th>Site</th><th class="r">HT</th><th>TVA</th><th class="r">TTC</th><th>Échéance</th></tr></thead><tbody>
 			{#each preview.rows as r (r.id_export)}<tr><td>{r.id_export}</td><td>{r.client}</td><td>{r.site}</td><td class="r num">{r.montant_ht}</td><td>{r.regime_tva}</td><td class="r num">{r.montant_ttc}</td><td>{r.echeance}</td></tr>{/each}
 		</tbody></table></div>

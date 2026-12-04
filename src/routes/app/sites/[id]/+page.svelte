@@ -187,6 +187,7 @@
 	{#if data.contracts.length === 0}
 		<p class="muted">Aucun passage prévu pour ce site.</p>
 	{:else}
+		<div class="table-scroll">
 		<table class="data">
 			<thead><tr><th>Fréquence</th><th>Horaires</th><th class="r">Prix HT</th><th>Période</th><th>État</th><th></th></tr></thead>
 			<tbody>
@@ -249,6 +250,7 @@
 				{/each}
 			</tbody>
 		</table>
+		</div>
 	{/if}
 </section>
 
@@ -312,12 +314,13 @@
 		{#if data.past.length === 0}
 			<p class="muted small">Aucun passage relevé.</p>
 		{:else}
+			<div class="table-scroll">
 			<table class="data small">
 				<thead><tr><th>Date</th><th class="r">Prévu</th><th class="r">Réel</th><th class="r">Recette</th></tr></thead>
 				<tbody>
 					{#each data.past as p (p.id)}
 						<tr>
-							<td>{p.date}{#if p.status === 'cancelled'} (annulé){/if}</td>
+							<td>{p.date}{#if p.status === 'cancelled'}{' '}(annulé){/if}</td>
 							<td class="r num">{p.est_minutes ?? '–'} min</td>
 							<td class="r num">{p.actual_minutes ?? '–'} min</td>
 							<td class="r num">{p.actual_revenue_cents != null ? formatEur(p.actual_revenue_cents as number) : '–'}</td>
@@ -325,6 +328,7 @@
 					{/each}
 				</tbody>
 			</table>
+			</div>
 		{/if}
 	</section>
 </div>

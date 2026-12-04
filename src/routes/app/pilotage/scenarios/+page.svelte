@@ -274,6 +274,7 @@
 		border-radius: var(--radius-m);
 		padding: 0.8rem;
 		display: grid;
+		align-content: start;
 		gap: 0.2rem;
 		cursor: pointer;
 		font: inherit;

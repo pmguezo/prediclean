@@ -442,7 +442,10 @@
 		background: var(--eau-soft);
 	}
 	.leg {
-		display: block;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		column-gap: 0.35rem;
 		color: var(--ink-2);
 	}
 	.linklike {

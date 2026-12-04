@@ -79,9 +79,9 @@
 
 <h1>Affectations et offres</h1>
 <div class="row">
-	<button class="btn small" aria-label="Jour précédent" onclick={() => (date = addDays(date, -1))}>‹</button>
+	<button class="btn" aria-label="Jour précédent" onclick={() => (date = addDays(date, -1))}>‹</button>
 	<input type="date" aria-label="Date" bind:value={date} style="width:auto" />
-	<button class="btn small" aria-label="Jour suivant" onclick={() => (date = addDays(date, 1))}>›</button>
+	<button class="btn" aria-label="Jour suivant" onclick={() => (date = addDays(date, 1))}>›</button>
 	<strong class="cap">{formatDateFr(date)}</strong>
 </div>
 {#if err}<p class="notice danger" role="alert">{err}</p>{/if}

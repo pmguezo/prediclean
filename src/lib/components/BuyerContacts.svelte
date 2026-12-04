@@ -51,7 +51,7 @@
 				<li class:rejected={c.decision === 'rejected'}>
 					<span><strong>{CH[c.channel] ?? c.channel}</strong> : {#if c.channel === 'form' || c.channel === 'website'}<a href={c.value} target="_blank" rel="noopener">{c.value}</a>{:else}{c.value}{/if}</span>
 					<span class="tag {MATCH[c.branch_match]?.[1] ?? ''}">{MATCH[c.branch_match]?.[0] ?? c.branch_match}</span>
-					<span class="small muted">{c.source === 'osm' ? 'OpenStreetMap' : c.source === 'website' ? 'site web' : 'saisi'}, {dateFr(c.found_at)}{#if c.source_url} · <a href={c.source_url} target="_blank" rel="noopener">source</a>{/if}</span>
+					<span class="small muted">{c.source === 'osm' ? 'OpenStreetMap' : c.source === 'website' ? 'site web' : 'saisi'}, {dateFr(c.found_at)}{#if c.source_url}{' '}· <a href={c.source_url} target="_blank" rel="noopener">source</a>{/if}</span>
 					<span class="acts">
 						{#if c.decision === 'approved'}<span class="tag ok">validé</span>{/if}
 						{#if c.channel !== 'website' && c.decision !== 'approved'}<button class="btn small ghost" onclick={() => { post({ action: 'decide', id: c.id, decision: 'approved' }); onuse(c); }}>Vérifié : l’utiliser</button>{/if}

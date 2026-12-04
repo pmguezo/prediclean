@@ -52,7 +52,7 @@
 		<div class="lvl">
 			<span class="lbl">Ce que je vais gagner</span>
 			<strong class="num">{formatEur(r.will.remainsCents)}</strong>
-			<span class="small">{#if r.will.perWorkedHourCents !== null}{perH(r.will.perWorkedHourCents)} travaillée · {/if}contrats signés, comme prévu</span>
+			<span class="small">{#if r.will.perWorkedHourCents !== null}{perH(r.will.perWorkedHourCents)} travaillée ·{' '}{/if}contrats signés, comme prévu</span>
 		</div>
 		<div class="lvl">
 			<span class="lbl">Ce que je pourrais gagner</span>
@@ -65,7 +65,7 @@
 			<span class="lbl">Ce que je gagnerais</span>
 			{#if r.would}
 				<strong class="num">{formatEur(r.would.remainsCents)}</strong>
-				<span class="small">{#if r.would.perWorkedHourCents !== null}{perH(r.would.perWorkedHourCents)} · {/if}si « {r.wouldName} »</span>
+				<span class="small">{#if r.would.perWorkedHourCents !== null}{perH(r.would.perWorkedHourCents)} ·{' '}{/if}si « {r.wouldName} »</span>
 			{:else}
 				<span class="small">Un nouveau chantier, un prix qui change, un client en moins, une demi-journée de plus…</span>
 			{/if}
@@ -161,6 +161,7 @@
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
 		gap: 0.75rem;
+		margin-bottom: 0.75rem;
 	}
 	.lvl {
 		display: grid;

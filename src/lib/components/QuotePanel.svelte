@@ -697,7 +697,7 @@
 	<div class="scope small">
 		<strong>Prestation :</strong>
 		{#if scope}{scope.tasks} tâche(s) par passage{scope.periodic ? `, ${scope.periodic} périodique(s)` : ''} ; durée estimée {scope.low}–{scope.high} min, simulée à {option.onSiteMin} min{option.onSiteMin < scope.low || option.onSiteMin > scope.high ? ' (hors estimation : vérifiez)' : ''}.
-		{:else}pas encore de cahier des charges pour ce site{#if target.siteId} : <a href="/app/sites/{target.siteId}">le décrire</a>{/if}.{/if}
+		{:else}pas encore de cahier des charges pour ce site{#if target.siteId}{' '}: <a href="/app/sites/{target.siteId}">le décrire</a>{/if}.{/if}
 		<strong>Réalisé par :</strong> {profile === 'equipe' ? 'votre équipe' : 'vous'}.
 	</div>
 

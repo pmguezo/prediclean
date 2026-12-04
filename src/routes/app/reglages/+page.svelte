@@ -74,7 +74,7 @@
 	</p>
 	{#if data.todo.length}<p class="small">À compléter : {#each data.todo as t, i (t.id)}{i ? ' · ' : ''}<a href="/app/bienvenue?etape={t.id}">{t.label}</a>{/each}</p>{/if}
 </section>
-<p class="muted">Ces hypothèses servent aux nouveaux calculs. Un devis accepté garde une copie des hypothèses du jour où vous l’avez accepté.</p>
+<p class="muted" style="margin-top:0.75rem">Ces hypothèses servent aux nouveaux calculs. Un devis accepté garde une copie des hypothèses du jour où vous l’avez accepté.</p>
 
 {#key data.settings.updatedAt}
 	<SettingsForm settings={data.settings} mode="edit" onsaved={() => invalidateAll()} />
@@ -102,6 +102,7 @@
 <section class="panel block">
 	<h2>Mon catalogue de fournitures</h2>
 	<p class="muted small">Vos prix d’achat servent à estimer les fournitures d’un chantier. Un prix inconnu reste vide : il n’est jamais inventé.</p>
+	<div class="table-scroll">
 	<table class="data">
 		<thead><tr><th>Produit</th><th>Unité</th><th class="r">Prix HT</th><th>Prix du</th><th></th></tr></thead>
 		<tbody>
@@ -117,6 +118,7 @@
 			{/each}
 		</tbody>
 	</table>
+	</div>
 	<form class="row additem" onsubmit={addItem}>
 		<div class="field"><label for="ni">Produit</label><input id="ni" type="text" required bind:value={newItem.name} /></div>
 		<div class="field"><label for="nu">Unité</label><input id="nu" type="text" bind:value={newItem.unit} /></div>
@@ -130,6 +132,7 @@
 <section class="panel block">
 	<h2>Historique des hypothèses</h2>
 	<h3>Versions datées (utilisées pour les prévisions et le réalisé)</h3>
+	<div class="table-scroll">
 	<table class="data small">
 		<thead><tr><th>À partir du</th><th class="r">Valeur de l’heure</th><th class="r">Véhicule</th><th class="r">Réserve</th><th>Origine</th></tr></thead>
 		<tbody>
@@ -144,10 +147,12 @@
 			{/each}
 		</tbody>
 	</table>
+	</div>
 	<h3>Toutes les modifications</h3>
 	{#if data.log.length === 0}
 		<p class="muted">Aucune modification pour l’instant.</p>
 	{:else}
+		<div class="table-scroll">
 		<table class="data small">
 			<thead><tr><th>Date (UTC)</th><th>Réglage</th><th>Avant</th><th>Après</th></tr></thead>
 			<tbody>
@@ -156,6 +161,7 @@
 				{/each}
 			</tbody>
 		</table>
+		</div>
 	{/if}
 </section>
 
@@ -176,5 +182,8 @@
 	}
 	.additem {
 		margin-top: 1rem;
+	}
+	.additem :global(.field) {
+		flex: 1 1 9rem;
 	}
 </style>

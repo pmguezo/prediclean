@@ -117,7 +117,7 @@
 			<form class="row" onsubmit={saveOpening}>
 				<MoneyInput id="op" label="Solde de départ (facultatif)" bind:cents={opening} allowEmpty />
 				<div class="field"><label for="opd">au</label><input id="opd" type="date" bind:value={openingDate} /></div>
-				<button class="btn small" type="submit">Afficher les soldes</button>
+				<button class="btn" type="submit">Afficher les soldes</button>
 			</form>
 		{/if}
 	</section>

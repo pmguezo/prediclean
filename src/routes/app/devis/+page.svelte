@@ -65,6 +65,9 @@
 		gap: 1rem;
 		flex-wrap: wrap;
 	}
+	.bar h1 {
+		margin: 0;
+	}
 	.filters {
 		display: flex;
 		flex-wrap: wrap;

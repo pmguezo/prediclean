@@ -44,7 +44,7 @@
 			{#if h.finish.pastUnrecordedCount}<div><dt>Si les passages non relevés ont été faits</dt><dd class="num">{formatEur(h.finish.ifUnrecordedDoneCents)}</dd></div>{/if}
 		</dl>
 		{#each h.finish.confidence as c (c)}<p class="small notice warn">{c}</p>{/each}
-		<p class="small"><a href="/app/previsions">Voir les passages et les forfaits</a>{#if h.finish.pastUnrecordedCount} · <a href="/app/aujourdhui">Relever les passages</a>{/if}</p>
+		<p class="small"><a href="/app/previsions">Voir les passages et les forfaits</a>{#if h.finish.pastUnrecordedCount}{' '}· <a href="/app/aujourdhui">Relever les passages</a>{/if}</p>
 	</section>
 
 	<section class="panel card" aria-labelledby="h-owner">
@@ -103,6 +103,7 @@
 
 	<section class="panel card" aria-labelledby="h-cash">
 		<h2 id="h-cash">Trésorerie prévisionnelle</h2>
+		<div class="table-scroll">
 		<table class="data small">
 			<thead><tr><th>Mois</th><th class="r">Encaissements</th><th class="r">Sorties</th><th class="r">{h.cash.openingKnown ? 'Solde' : 'Mouvement net'}</th></tr></thead>
 			<tbody>
@@ -116,6 +117,7 @@
 				{/each}
 			</tbody>
 		</table>
+		</div>
 		{#if h.cash.missing.length}<p class="small muted">Manque : {h.cash.missing.join(' ; ')}.</p>{/if}
 		<p class="small"><a href="/app/pilotage/tresorerie">Encaissements, échéances et dépenses</a></p>
 	</section>
@@ -124,7 +126,7 @@
 		<h2 id="h-cap">Capacité cette semaine</h2>
 		{#each h.capacity as c (c.worker)}
 			<p><strong>{c.worker}</strong> : {hours(c.availableMin)} disponibles, {hours(c.siteMin)} sur place, {hours(c.travelMin)} de route, {hours(c.breakMin + c.adminMin)} de pauses et d’administratif.</p>
-			<p class="small">Créneaux encore utilisables (au moins 1 h) : {hours(c.usableGapMin)}{#if c.gaps.length} — {c.gaps.map((g) => `${formatDateFr(g.date, { weekday: 'short', day: 'numeric' })} ${minutesToHHMM(g.start)}–${minutesToHHMM(g.end)}`).join(', ')}{/if}.</p>
+			<p class="small">Créneaux encore utilisables (au moins 1 h) : {hours(c.usableGapMin)}{#if c.gaps.length}{' '}— {c.gaps.map((g) => `${formatDateFr(g.date, { weekday: 'short', day: 'numeric' })} ${minutesToHHMM(g.start)}–${minutesToHHMM(g.end)}`).join(', ')}{/if}.</p>
 		{/each}
 		<p class="small"><a href="/app/tournee">Voir la semaine</a> · <a href="/app/carte">Chercher un chantier pour ces créneaux</a></p>
 	</section>
@@ -142,7 +144,8 @@
 	}
 	.grid {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+		/* at most two columns: a third column left a hole next to the first two cards */
+		grid-template-columns: repeat(auto-fit, minmax(max(min(100%, 22rem), calc((100% - 1rem) / 2)), 1fr));
 		gap: 1rem;
 		margin-top: 0.75rem;
 	}
@@ -154,8 +157,10 @@
 		font-weight: 750;
 		margin: 0.2rem 0 0.5rem;
 		line-height: 1.1;
+		white-space: normal;
 	}
 	.unit {
+		display: inline-block;
 		font-size: var(--step-0);
 		font-weight: 500;
 		color: var(--ink-2);
