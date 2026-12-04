@@ -22,6 +22,9 @@ DEV_DIR=${DEV_DIR:-/home/ubuntu/dev/prediclean}
 SYNC_DIR=${SYNC_DIR:-/home/ubuntu/prediclean-sync}
 STATE_DIR=${STATE_DIR:-/home/ubuntu/.local/state/prediclean-sync}
 FORCE=${FORCE:-0}
+# Shared with the env-sync timer (deploy/dev/prediclean-env-sync.service): whoever
+# writes ~/prediclean-preview/.env or restarts the preview holds this lock.
+PREVIEW_LOCK=${PREVIEW_LOCK:-/home/ubuntu/.local/state/prediclean-preview.lock}
 
 mkdir -p "$STATE_DIR"
 log() { echo "$(date -u +%FT%TZ) $*"; }
@@ -73,7 +76,7 @@ log "deploying ${REMOTE:0:7} (was ${DEPLOYED:0:7})"
 git -C "$SYNC_DIR" checkout -q --force --detach "$REMOTE"
 git -C "$SYNC_DIR" clean -q -fdx -e node_modules
 cd "$SYNC_DIR"
-if npm ci --no-audit --no-fund >/dev/null && ./scripts/deploy.sh; then
+if npm ci --no-audit --no-fund >/dev/null && flock -w 600 "$PREVIEW_LOCK" ./scripts/deploy.sh; then
 	echo "$REMOTE" >"$STATE_DIR/deployed"
 	rm -f "$STATE_DIR/failed"
 	log "deployed ${REMOTE:0:7}"

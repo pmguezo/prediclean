@@ -24,6 +24,9 @@ Before writing prod it keeps `/home/fedora/prediclean-app/.env.bak-envsync`.
 
 So: edit the key on either server, save, and within about 5 minutes both servers use it.
 
+It shares `~/.local/state/prediclean-preview.lock` with the code auto-deploy
+(`docs/dev-sync.md`) and skips a tick while a deploy holds it.
+
 ## Access
 
 Dev reaches prod over SSH as `fedora` with the dedicated key `~/.ssh/prediclean_envsync`

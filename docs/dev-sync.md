@@ -29,6 +29,17 @@ caught on the next tick.
 The build runs with `MemoryMax=4G` (see the 2026-12-02 OOM incident) and one run at a
 time (`flock`).
 
+## Living with the env sync
+
+`docs/env-sync.md` describes a second dev timer that copies the shared AI keys
+(`OPENROUTER_*`, `AI_*`) into `~/prediclean-preview/.env` and restarts the preview. The two
+jobs do different things and are kept separate, but they share one lock,
+`~/.local/state/prediclean-preview.lock`: a code deploy waits for it (up to 10 minutes),
+and the env sync skips its tick if a deploy holds it. This stops the env sync from
+writing back an `.env` read before `deploy.sh` updated `APP_REVISION`. A code deploy
+never replaces `.env` (only `build/`, `scripts/`, `src/lib/` and the package files), so
+synced keys survive every redeploy.
+
 ## Everyday commands
 
 ```sh
