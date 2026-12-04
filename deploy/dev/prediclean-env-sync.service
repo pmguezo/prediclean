@@ -1,0 +1,9 @@
+# systemd USER unit (dev VPS): install into ~/.config/systemd/user/. See docs/env-sync.md.
+[Unit]
+Description=Prediclean: two-way sync of shared AI settings between dev and prod .env
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 %h/.local/bin/prediclean-env-sync
+TimeoutStartSec=3min
