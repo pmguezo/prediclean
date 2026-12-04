@@ -1,0 +1,25 @@
+# /etc/systemd/system/prediclean.service — Prediclean production (Fedora)
+[Unit]
+Description=Prediclean
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=fedora
+Group=fedora
+WorkingDirectory=/home/fedora/prediclean-app
+ExecStart=/usr/bin/node --env-file=/home/fedora/prediclean-app/.env build
+Environment=NODE_ENV=production PORT=3400 HOST=127.0.0.1 PROTOCOL_HEADER=x-forwarded-proto HOST_HEADER=x-forwarded-host ADDRESS_HEADER=x-forwarded-for XFF_DEPTH=1 BODY_SIZE_LIMIT=8M
+Restart=always
+RestartSec=3
+# keep a runaway import or benchmark from taking the box down
+MemoryMax=3G
+# hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=read-only
+ReadWritePaths=/home/fedora/prediclean-data /home/fedora/backups/prediclean
+
+[Install]
+WantedBy=multi-user.target

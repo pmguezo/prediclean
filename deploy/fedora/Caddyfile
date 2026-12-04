@@ -1,0 +1,8 @@
+# /etc/caddy/Caddyfile (or a file in /etc/caddy/Caddyfile.d/) — replace the host name.
+prediclean.example.fr {
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000"
+	# keep while the app is invitation-only
+	header X-Robots-Tag "noindex, nofollow"
+	reverse_proxy 127.0.0.1:3400
+}

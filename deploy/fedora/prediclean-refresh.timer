@@ -1,0 +1,10 @@
+# /etc/systemd/system/prediclean-refresh.timer
+[Unit]
+Description=Weekly Prediclean public data refresh, Monday 04:30
+
+[Timer]
+OnCalendar=Mon *-*-* 04:30:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

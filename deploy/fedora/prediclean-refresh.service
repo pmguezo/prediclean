@@ -1,0 +1,12 @@
+# /etc/systemd/system/prediclean-refresh.service — weekly public-data refresh (RNIC + Sirene, département 44)
+[Unit]
+Description=Prediclean public data refresh
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=fedora
+Environment=APP_DIR=/home/fedora/prediclean-app DATA_DIR=/home/fedora/prediclean-data DEP=44
+ExecStart=/home/fedora/prediclean-app/scripts/refresh-public.sh
+MemoryMax=4G
+Nice=10
