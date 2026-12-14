@@ -56,10 +56,12 @@ if (etabsLimit > 0) {
 		 FROM pub_etab e
 		 LEFT JOIN contact_lookup l ON l.siret = e.siret
 		 WHERE e.in_region = 1
-		   AND e.category IN ('syndic', 'centre_affaires', 'bureaux')
+		   AND e.category IN ('centre_affaires', 'bureaux')
 		   AND (e.etat IS NULL OR e.etat = 'A')
+		   AND upper(e.name) NOT LIKE 'SCI %'
+		   AND e.name != 'Nom non diffusé'
 		   AND (? = 1 OR l.siret IS NULL OR l.at < datetime('now', '-30 days'))
-		 ORDER BY CASE e.category WHEN 'syndic' THEN 0 WHEN 'centre_affaires' THEN 1 ELSE 2 END,
+		 ORDER BY CASE e.category WHEN 'centre_affaires' THEN 0 ELSE 1 END,
 		          e.is_hq DESC, e.id
 		 LIMIT ?`,
 		force ? 1 : 0,
