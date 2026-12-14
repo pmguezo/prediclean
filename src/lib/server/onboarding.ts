@@ -74,6 +74,20 @@ export function markStep(b: number, step: StepId, action: 'done' | 'skip') {
 	return onboardingState(b);
 }
 
+/** Skip all remaining optional steps and let the owner enter their workspace immediately. */
+export function finishOnboardingNow(b: number) {
+	const ps = profileState(b);
+	if (ps.status === 'unset') throw new ValidationError('Choisissez d’abord votre activité.');
+	const steps = stepsFor(ps.profile);
+	const pr = read(b);
+	if (!pr.done.includes('profil')) pr.done.push('profil');
+	for (const s of steps) {
+		if (!pr.done.includes(s) && !pr.skipped.includes(s)) pr.skipped.push(s);
+	}
+	run(`UPDATE settings SET onboarding_todo = ?, onboarded = 1 WHERE business_id = ?`, JSON.stringify(pr), b);
+	return onboardingState(b);
+}
+
 /** « Ce que vous voulez gagner »: a monthly net goal over the hours you plan to work. */
 export function saveIncomeGoal(b: number, g: { monthlyNetCents: number; weeksWorked: number; hoursPerWeek: number }) {
 	const monthly = Math.round(Number(g.monthlyNetCents));

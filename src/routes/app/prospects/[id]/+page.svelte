@@ -1,9 +1,11 @@
 <script lang="ts">
+	import { invalidateAll } from '$app/navigation';
+	import BuyerContacts from '#lib/components/BuyerContacts.svelte';
 	import type { PageProps } from './$types';
 	let { data }: PageProps = $props();
 	const STATUS: Record<string, string> = { nouveau: 'Nouveau', a_contacter: 'À contacter', contacte: 'Contacté', interesse: 'Intéressé', refus: 'Refus', client: 'Client', ecarte: 'Écarté' };
 	const src = $derived(data.copro ?? data.etab);
-	import { invalidateAll } from '$app/navigation';
+	const buyerSiret = $derived(data.p.buyer_siret ?? data.copro?.syndic_siret ?? data.etab?.siret ?? null);
 	const KIND: Record<string, string> = { rendez_vous: 'Rendez-vous', appel_offres: 'Appel d’offres', renouvellement: 'Renouvellement du contrat', assemblee_generale: 'Assemblée générale', autre: 'Autre échéance' };
 	let ev = $state({ kind: 'rendez_vous', date: '', certainty: 'verified', source: '' });
 	let err = $state('');
@@ -37,8 +39,24 @@
 	{#if data.p.note}<p><strong>Note :</strong> {data.p.note}</p>{/if}
 	{#if data.p.objections}<p><strong>Objections :</strong> {data.p.objections}</p>{/if}
 	<p class="small">Contact : {data.p.contact_name ?? 'inconnu'} · {data.p.contact_email ?? 'e-mail inconnu'} · {data.p.contact_phone ?? 'téléphone inconnu'}{data.p.contact_source ? ` (source : ${data.p.contact_source})` : ''}</p>
+	{#if buyerSiret}
+		<div style="margin:0.6rem 0">
+			<BuyerContacts
+				siret={String(buyerSiret)}
+				onuse={async (c) => {
+					await fetch(`/api/prospects/${data.p.id}`, {
+						method: 'PATCH',
+						headers: { 'content-type': 'application/json' },
+						body: JSON.stringify(c.channel === 'email' ? { contact_email: c.value } : c.channel === 'phone' ? { contact_phone: c.value } : {})
+					});
+					await invalidateAll();
+				}}
+			/>
+		</div>
+	{/if}
 	<div class="row">
-		<a class="btn primary" href="/app/simuler?prospect={data.p.id}">Simuler un passage</a>
+		<a class="btn primary" href="/app/simuler?prospect={data.p.id}">Simuler un devis</a>
+		{#if src?.lat && src?.lng}<a class="btn" href="/app/tournee?composer=1&addName={encodeURIComponent(data.p.title)}&addAddress={encodeURIComponent(src.address ?? data.p.title)}&addLat={src.lat}&addLng={src.lng}">+ Ajouter à ma tournée</a>{/if}
 		{#if data.p.site_id}<a class="btn" href="/app/sites/{data.p.site_id}">Fiche du site</a>{/if}
 		<a class="btn" href="/app/carte">Ouvrir la carte</a>
 	</div>

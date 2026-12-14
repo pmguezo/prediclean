@@ -18,14 +18,134 @@ import { addDays, eachDay, isValidDate, todayParis, type ISODate } from '#lib/do
 
 export function listScenarios(b: number) {
 	const pv = planVersion(b);
-	return all<{ id: number; name: string; status: string; kind: string | null; created_at: string; accepted_at: string | null; added: number; removed: number; changed: number; base_version: number | null }>(
+	return all<{ id: number; name: string; status: string; kind: string | null; created_at: string; accepted_at: string | null; added: number; removed: number; changed: number; extras: number; base_version: number | null }>(
 		`SELECT s.id, s.name, s.status, s.kind, s.created_at, s.accepted_at, s.base_version,
 		   (SELECT count(*) FROM contract c WHERE c.scenario_id = s.id) added,
 		   (SELECT count(*) FROM scenario_removal r WHERE r.scenario_id = s.id) removed,
-		   (SELECT count(*) FROM scenario_term t WHERE t.scenario_id = s.id) changed
+		   (SELECT count(*) FROM scenario_term t WHERE t.scenario_id = s.id) changed,
+		   (SELECT count(*) FROM scenario_change x WHERE x.scenario_id = s.id) extras
 		 FROM scenario s WHERE s.business_id = ? ORDER BY s.status = 'draft' DESC, s.id DESC`,
 		b
-	).map((s) => ({ ...s, stale: s.status === 'draft' && s.base_version !== null && s.base_version !== pv }));
+	).map((s) => ({ ...s, totalChanges: s.added + s.removed + s.changed + s.extras, stale: s.status === 'draft' && s.base_version !== null && s.base_version !== pv }));
+}
+
+export interface ScenarioItemView {
+	id: string;
+	kind: 'ajout' | 'retrait' | 'modification' | 'expense' | 'hours' | 'alt_job';
+	contractId?: number;
+	changeId?: number;
+	label: string;
+	detail: string;
+	fromDate: string;
+}
+
+/** Human-readable breakdown of every modification inside a scenario (for inspection & per-item removal). */
+export function scenarioItems(b: number, scenarioId: number): ScenarioItemView[] {
+	const items: ScenarioItemView[] = [];
+	const added = all<{ id: number; site_name: string; label: string | null; start_date: string; price_cents: number; billing_mode: string; duration_min: number }>(
+		`SELECT c.id, s.name site_name, c.label, c.start_date, c.price_cents, c.billing_mode, c.duration_min
+		 FROM contract c JOIN site s ON s.id = c.site_id WHERE c.business_id = ? AND c.scenario_id = ?`,
+		b, scenarioId
+	);
+	for (const a of added) {
+		items.push({
+			id: `add:${a.id}`,
+			kind: 'ajout',
+			contractId: a.id,
+			label: a.label || a.site_name,
+			detail: `${a.duration_min} min${a.price_cents > 0 ? ` · ${(a.price_cents / 100).toLocaleString('fr-FR')} € HT` : ''}`,
+			fromDate: a.start_date
+		});
+	}
+	const removed = all<{ contract_id: number; from_date: string | null; site_name: string }>(
+		`SELECT r.contract_id, r.from_date, s.name site_name
+		 FROM scenario_removal r JOIN contract c ON c.id = r.contract_id JOIN site s ON s.id = c.site_id
+		 WHERE r.scenario_id = ? AND c.business_id = ?`,
+		scenarioId, b
+	);
+	for (const r of removed) {
+		items.push({
+			id: `rem:${r.contract_id}`,
+			kind: 'retrait',
+			contractId: r.contract_id,
+			label: r.site_name,
+			detail: 'Contrat arrêté dans ce scénario',
+			fromDate: r.from_date ?? todayParis()
+		});
+	}
+	const mods = all<{ contract_id: number; effective_from: string; data: string; reason: string | null; site_name: string }>(
+		`SELECT t.contract_id, t.effective_from, t.data, t.reason, s.name site_name
+		 FROM scenario_term t JOIN contract c ON c.id = t.contract_id JOIN site s ON s.id = c.site_id
+		 WHERE t.scenario_id = ? AND c.business_id = ?`,
+		scenarioId, b
+	);
+	for (const m of mods) {
+		const d = JSON.parse(m.data) as Record<string, unknown>;
+		const parts: string[] = [];
+		if (typeof d.price_cents === 'number') parts.push(`nouveau prix ${(d.price_cents / 100).toLocaleString('fr-FR')} € HT`);
+		if (d.recurrence) parts.push('jours déplacés');
+		if (d.worker_id) {
+			const w = one<{ name: string }>(`SELECT name FROM worker WHERE id = ?`, d.worker_id)?.name;
+			parts.push(w ? `confié à ${w}` : 'sous-traité');
+		}
+		items.push({
+			id: `mod:${m.contract_id}:${m.effective_from}`,
+			kind: 'modification',
+			contractId: m.contract_id,
+			label: m.site_name,
+			detail: parts.join(', ') || m.reason || 'Conditions modifiées',
+			fromDate: m.effective_from
+		});
+	}
+	const changes = all<{ id: number; kind: string; data: string }>(
+		`SELECT id, kind, data FROM scenario_change WHERE scenario_id = ? ORDER BY id`,
+		scenarioId
+	);
+	for (const ch of changes) {
+		const d = JSON.parse(ch.data) as Record<string, unknown>;
+		if (ch.kind === 'expense') {
+			items.push({
+				id: `chg:${ch.id}`,
+				kind: 'expense',
+				changeId: ch.id,
+				label: String(d.label || 'Dépense'),
+				detail: `${((Number(d.amountCents) || 0) / 100).toLocaleString('fr-FR')} € (${d.recurrence === 'monthly' ? 'par mois' : d.recurrence === 'yearly' ? 'par an' : 'ponctuel'})`,
+				fromDate: String(d.from || todayParis())
+			});
+		} else if (ch.kind === 'hours') {
+			items.push({
+				id: `chg:${ch.id}`,
+				kind: 'hours',
+				changeId: ch.id,
+				label: String(d.label || 'Heures salariées'),
+				detail: `+${d.hoursPerWeek} h/sem à ${((Number(d.hourlyCostCents) || 0) / 100).toLocaleString('fr-FR')} €/h`,
+				fromDate: String(d.from || todayParis())
+			});
+		} else if (ch.kind === 'alt_job') {
+			items.push({
+				id: `chg:${ch.id}`,
+				kind: 'alt_job',
+				changeId: ch.id,
+				label: String(d.label || 'Travail de remplacement'),
+				detail: `+${((Number(d.revenueCentsPerMonth) || 0) / 100).toLocaleString('fr-FR')} €/mois (${d.minutesPerMonth ?? 0} min/mois)`,
+				fromDate: String(d.from || todayParis())
+			});
+		}
+	}
+	return items;
+}
+
+export function removeScenarioChange(b: number, scenarioId: number, changeId: number) {
+	draft(b, scenarioId);
+	const row = one<{ id: number; kind: string; data: string }>(`SELECT id, kind, data FROM scenario_change WHERE id = ? AND scenario_id = ?`, changeId, scenarioId);
+	if (!row) throw new ValidationError('Élément introuvable dans ce scénario.');
+	tx(() => {
+		run(`DELETE FROM scenario_change WHERE id = ? AND scenario_id = ?`, changeId, scenarioId);
+		const d = JSON.parse(row.data) as Record<string, unknown>;
+		if (row.kind === 'expense' || row.kind === 'hours') {
+			run(`DELETE FROM cash_item WHERE business_id = ? AND scenario_id = ? AND label = ?`, b, scenarioId, String(d.label || (row.kind === 'hours' ? 'Heures salariées' : '')));
+		}
+	});
 }
 
 export function createScenario(b: number, name: string, opts: { kind?: string | null; origin?: unknown } = {}) {
@@ -333,6 +453,7 @@ export function acceptScenario(b: number, scenarioId: number, opts: AcceptOption
 			});
 		}
 		const promoted = run(`UPDATE contract SET scenario_id = NULL, status = 'confirmed' WHERE scenario_id = ? AND business_id = ?`, scenarioId, b).changes;
+		const promotedCash = run(`UPDATE cash_item SET scenario_id = NULL WHERE scenario_id = ? AND business_id = ?`, scenarioId, b).changes;
 		run(
 			`UPDATE quote SET status = 'accepted', accepted_at = COALESCE(accepted_at, datetime('now')), scenario_id = NULL, updated_at = datetime('now')
 			 WHERE business_id = ? AND status != 'accepted' AND id IN (SELECT quote_id FROM contract WHERE business_id = ? AND quote_id IS NOT NULL AND scenario_id IS NULL)
@@ -347,9 +468,9 @@ export function acceptScenario(b: number, scenarioId: number, opts: AcceptOption
 		run(`UPDATE scenario SET status = 'accepted', accepted_at = datetime('now') WHERE id = ?`, scenarioId);
 		run(
 			`INSERT INTO audit_log (business_id, entity, entity_id, action, new_value) VALUES (?, 'scenario', ?, 'accepted', ?)`,
-			b, scenarioId, JSON.stringify({ promoted, ended: removals.length, termsApplied: sts.length, acknowledged: [...ack] })
+			b, scenarioId, JSON.stringify({ promoted, promotedCash, ended: removals.length, termsApplied: sts.length, acknowledged: [...ack] })
 		);
-		return { already: false, promoted, ended: removals.length, termsApplied: sts.length };
+		return { already: false, promoted, promotedCash, ended: removals.length, termsApplied: sts.length };
 	});
 }
 
@@ -359,6 +480,7 @@ export function discardScenario(b: number, scenarioId: number) {
 		draft(b, scenarioId);
 		run(`UPDATE quote SET scenario_id = NULL WHERE scenario_id = ? AND business_id = ?`, scenarioId, b);
 		run(`DELETE FROM contract WHERE scenario_id = ? AND business_id = ?`, scenarioId, b);
+		run(`DELETE FROM scenario_removal WHERE scenario_id = ?`, scenarioId);
 		run(`DELETE FROM scenario_term WHERE scenario_id = ?`, scenarioId);
 		run(`UPDATE scenario SET status = 'discarded' WHERE id = ?`, scenarioId);
 	});

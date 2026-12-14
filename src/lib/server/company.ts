@@ -38,6 +38,7 @@ export interface CompanyInfo {
 	created: string | null;
 	openEstablishments: number | null;
 	hq: { siret: string; address: string; lat: number | null; lng: number | null } | null;
+	dirigeants?: { name: string; role: string | null }[];
 	finances: { year: string; revenue: number | null; netIncome: number | null }[];
 	financesScope: string;
 	fetchedAt: string;
@@ -53,6 +54,7 @@ interface ApiCompany {
 	date_creation?: string;
 	nombre_etablissements_ouverts?: number;
 	siege?: { siret: string; adresse?: string; latitude?: string; longitude?: string };
+	dirigeants?: { nom?: string; prenoms?: string; denomination?: string; qualite?: string; type_dirigeant?: string }[];
 	finances?: Record<string, { ca?: number | null; resultat_net?: number | null }> | null;
 	matching_etablissements?: { siret: string; adresse?: string; latitude?: string; longitude?: string; activite_principale?: string; est_siege?: boolean; etat_administratif?: string; nom_commercial?: string | null; liste_enseignes?: string[] | null }[];
 	activite_principale?: string;
@@ -62,6 +64,13 @@ function toInfo(c: ApiCompany): CompanyInfo {
 	const fin = Object.entries(c.finances ?? {})
 		.map(([year, v]) => ({ year, revenue: v.ca ?? null, netIncome: v.resultat_net ?? null }))
 		.sort((a, b) => b.year.localeCompare(a.year));
+	const dirigeants = (c.dirigeants ?? [])
+		.map((d) => {
+			const name = d.denomination || [d.prenoms, d.nom].filter(Boolean).join(' ').trim();
+			return name ? { name, role: d.qualite ?? null } : null;
+		})
+		.filter((x): x is { name: string; role: string | null } => x !== null)
+		.slice(0, 4);
 	return {
 		siren: c.siren,
 		name: c.nom_complet,
@@ -71,6 +80,7 @@ function toInfo(c: ApiCompany): CompanyInfo {
 		created: c.date_creation ?? null,
 		openEstablishments: c.nombre_etablissements_ouverts ?? null,
 		hq: c.siege ? { siret: c.siege.siret, address: c.siege.adresse ?? '', lat: c.siege.latitude ? Number(c.siege.latitude) : null, lng: c.siege.longitude ? Number(c.siege.longitude) : null } : null,
+		dirigeants,
 		finances: fin,
 		financesScope: 'Comptes annuels publiés de l’entreprise (toutes activités et tous établissements confondus), exercice indiqué',
 		fetchedAt: new Date().toISOString(),

@@ -1,7 +1,7 @@
 import { json, error } from '@sveltejs/kit';
 import { bid, body, guard, intParam } from '#lib/server/http.ts';
 import {
-	acceptScenario, discardScenario, markReviewed, modifyInScenario, removeFromScenario, renameScenario, restoreInScenario, scenarioPreview
+	acceptScenario, discardScenario, markReviewed, modifyInScenario, removeFromScenario, removeScenarioChange, renameScenario, restoreInScenario, scenarioPreview
 } from '#lib/server/scenarios.ts';
 import { isValidDate } from '#lib/domain/dates.ts';
 import type { RequestHandler } from './$types';
@@ -18,8 +18,9 @@ export const POST: RequestHandler = async ({ request, locals, params }) => {
 	const b = bid(locals);
 	const id = intParam(params.id);
 	const a = await body<{
-		action: 'remove' | 'restore' | 'modify' | 'accept' | 'discard' | 'reviewed' | 'rename';
+		action: 'remove' | 'restore' | 'modify' | 'accept' | 'discard' | 'reviewed' | 'rename' | 'remove_change';
 		contractId?: number;
+		changeId?: number;
 		fromDate?: string;
 		changes?: Record<string, unknown>;
 		reason?: string | null;
@@ -34,6 +35,8 @@ export const POST: RequestHandler = async ({ request, locals, params }) => {
 					return removeFromScenario(b, id, a.contractId!, a.fromDate), { ok: true };
 				case 'restore':
 					return restoreInScenario(b, id, a.contractId!), { ok: true };
+				case 'remove_change':
+					return removeScenarioChange(b, id, a.changeId!), { ok: true };
 				case 'modify':
 					return { id: modifyInScenario(b, id, a.contractId!, a.changes ?? {}, a.fromDate!, a.reason) };
 				case 'reviewed':

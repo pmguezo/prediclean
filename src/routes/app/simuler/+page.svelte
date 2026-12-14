@@ -384,7 +384,7 @@
 								onapplied={(r) => (applied = r.mode)}
 							/>
 						{/key}
-						{#if applied === 'scenario'}<p class="small"><a href="/app/previsions">Comparer dans les prévisions</a></p>{/if}
+						{#if applied === 'scenario'}<p class="small"><a href="/app/pilotage/scenarios">Comparer et gérer dans Scénarios →</a></p>{/if}
 						{#if applied === 'confirm'}<p class="small"><a href="/app/tournee?date={selected.date}">Voir la journée</a></p>{/if}
 					</div>
 				{/if}

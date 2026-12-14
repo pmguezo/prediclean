@@ -35,13 +35,10 @@
 	};
 	let preview = $state.raw<Preview | null>(null);
 	let ack = $state<string[]>([]);
-	let priceEdit = $state<{ id: number; cents: number | null } | null>(null);
 	let acceptKey: string | null = null;
 	let loading = $state(false);
 	let msg = $state('');
 	let err = $state('');
-	let newName = $state('');
-	let removeFrom = $state(todayParis());
 
 	const drafts = $derived(data.scenarios.filter((s) => s.status === 'draft'));
 	const current = $derived(data.scenarios.find((s) => s.id === scenarioId) ?? null);
@@ -123,16 +120,6 @@
 		await invalidateAll();
 		return j;
 	}
-	async function create(e: SubmitEvent) {
-		e.preventDefault();
-		const res = await fetch('/api/scenarios', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: newName || 'Scénario' }) });
-		const j = await res.json();
-		if (res.ok) {
-			newName = '';
-			await invalidateAll();
-			scenarioId = j.id;
-		} else err = j.message;
-	}
 	async function review() {
 		if (!current) return;
 		err = '';
@@ -173,11 +160,6 @@
 	async function discard() {
 		if (!current || !confirm(`Abandonner « ${current.name} » ? Votre tournée confirmée ne change pas.`)) return;
 		if (await act({ action: 'discard' })) scenarioId = null;
-	}
-	async function savePrice(e: SubmitEvent) {
-		e.preventDefault();
-		if (!priceEdit) return;
-		if (await act({ action: 'modify', contractId: priceEdit.id, changes: { price_cents: priceEdit.cents }, fromDate: removeFrom, reason: 'Revalorisation simulée' })) priceEdit = null;
 	}
 </script>
 
@@ -282,12 +264,13 @@
 {/if}
 
 <section class="panel block">
-	<h2>Scénarios</h2>
-	<p class="small muted">Un scénario part de votre tournée confirmée. Ajoutez-y des chantiers depuis « Simuler un devis », retirez ou modifiez des contrats ici, puis comparez.</p>
-	<form class="row" onsubmit={create}>
-		<input type="text" aria-label="Nom du nouveau scénario" placeholder="Nom du scénario (ex. Avec la résidence du Parc)" bind:value={newName} style="flex:1 1 16rem" />
-		<button class="btn" type="submit">Créer un scénario</button>
-	</form>
+	<div class="row" style="justify-content:space-between">
+		<div>
+			<h2 style="margin:0">Scénarios</h2>
+			<p class="small muted" style="margin:0.2rem 0 0">Créez, modifiez, comparez et appliquez vos scénarios au même endroit.</p>
+		</div>
+		<a class="btn primary small" href="/app/pilotage/scenarios{current ? `?scenario=${current.id}` : ''}">Gérer mes scénarios →</a>
+	</div>
 	{#if current}
 		<div class="scenario">
 			<h3>{current.name}</h3>
@@ -296,40 +279,15 @@
 				{#each items as i (i.kind + i.contract_id)}
 					<li>
 						{#if i.kind === 'ajout'}<span class="tag marker">ajout</span> {i.label} · {i.recurrenceText} · {formatEur(i.price_cents ?? 0)} · dès le {i.from_date}
-							<button class="btn small ghost" onclick={() => act({ action: 'remove', contractId: i.contract_id })}>Retirer du scénario</button>
 						{:else if i.kind === 'modification'}<span class="tag eau">conditions</span> {i.label} à partir du {i.from_date}{i.price_cents !== null ? ` : ${formatEur(i.price_cents)}` : ''}
-							<button class="btn small ghost" onclick={() => act({ action: 'restore', contractId: i.contract_id })}>Annuler la modification</button>
 						{:else}<span class="tag danger">retrait</span> {i.label} à partir du {i.from_date}
-							<button class="btn small ghost" onclick={() => act({ action: 'restore', contractId: i.contract_id })}>Annuler le retrait</button>
 						{/if}
 					</li>
 				{/each}
 			</ul>
-			<details>
-				<summary class="small">Retirer ou modifier un contrat de la tournée dans ce scénario</summary>
-				<div class="field narrow"><label for="rf">À partir du</label><input id="rf" type="date" bind:value={removeFrom} /></div>
-				<ul class="small">
-					{#each data.contracts.filter((c) => !removed.has(c.id)) as c (c.id)}
-						<li>
-							{c.site} · {c.recurrence} · {formatEur(c.price_cents)}
-							<button class="btn small ghost" onclick={() => act({ action: 'remove', contractId: c.id, fromDate: removeFrom })}>Retirer</button>
-							<button class="btn small ghost" onclick={() => (priceEdit = { id: c.id, cents: c.price_cents })}>Changer le prix</button>
-							{#if priceEdit?.id === c.id}
-								<form class="row" onsubmit={savePrice}>
-									<label for="pe-{c.id}">Nouveau prix HT à partir du {formatDateFr(removeFrom)}</label>
-									<input id="pe-{c.id}" type="number" min="0" step="0.01" value={(priceEdit.cents ?? 0) / 100} oninput={(e) => (priceEdit = { id: c.id, cents: Math.round(Number((e.target as HTMLInputElement).value) * 100) })} style="width:8rem" />
-									<button class="btn small primary" type="submit">Simuler</button>
-									<button class="btn small" type="button" onclick={() => (priceEdit = null)}>Annuler</button>
-								</form>
-							{/if}
-						</li>
-					{/each}
-				</ul>
-			</details>
 			<div class="row">
-				<a class="btn" href="/app/simuler?scenario={current.id}">Ajouter un chantier à ce scénario</a>
-				<button class="btn primary" onclick={review}>Vérifier avant d’accepter</button>
-				<button class="btn danger" onclick={discard}>Abandonner</button>
+				<button class="btn primary small" onclick={review}>Vérifier avant d’accepter</button>
+				<button class="btn danger small" onclick={discard}>Abandonner</button>
 			</div>
 			{#if preview}
 				<div class="review panel" aria-live="polite">
@@ -337,21 +295,15 @@
 					{#if preview.stale}<p class="notice warn small">La tournée confirmée a changé depuis la création de ce scénario : les différences ci-dessous sont recalculées sur la version actuelle.</p>{/if}
 					<p class="small">
 						{preview.appointments.added.length} passage(s) ajouté(s), {preview.appointments.removed.length} retiré(s), {preview.appointments.shifted.length} décalé(s) sur les 8 prochaines semaines.
-						Jours faisables : {preview.days.filter((d) => d.status === 'feasible').length}, avec un conflit déjà présent : {preview.days.filter((d) => d.status === 'pre_existing').length}, avec un conflit nouveau ou aggravé : {preview.days.filter((d) => d.status === 'new_or_worsened').length}.
 					</p>
-					{#each preview.termChanges as t (t.site + t.from)}
-						<p class="small"><strong>{t.site}</strong> à partir du {formatDateFr(t.from)} : {Object.entries(t.changes).map(([k, v]) => `${k === 'price_cents' ? 'prix' : k} ${typeof v.old === 'number' && k.endsWith('cents') ? formatEur(v.old) : String(v.old)} → ${typeof v.new === 'number' && k.endsWith('cents') ? formatEur(v.new) : String(v.new)}`).join(', ')}</p>
-					{/each}
-					{#if preview.lostPins.length}<p class="notice warn small">{preview.lostPins.length} passage(s) épinglé(s) ne seraient plus prévus : {preview.lostPins.map((p) => `${p.site} le ${p.date}`).join(', ')}.</p>{/if}
 					{#if preview.conflicts.length}
 						<fieldset class="small">
-							<legend>Conflits nouveaux ou aggravés : cochez chacun pour accepter quand même (sinon ajustez le scénario)</legend>
+							<legend>Conflits nouveaux ou aggravés : cochez chacun pour accepter quand même</legend>
 							{#each preview.conflicts as c (c.key)}
-								<label class="check"><input type="checkbox" value={c.key} bind:group={ack} /> {formatDateFr(c.date)} : {c.message}{c.baselineExcessMin > 0 ? ` (déjà ${c.baselineExcessMin} min avant)` : ''}</label>
+								<label class="check"><input type="checkbox" value={c.key} bind:group={ack} /> {formatDateFr(c.date)} : {c.message}</label>
 							{/each}
 						</fieldset>
 					{/if}
-					{#if preview.preexisting.length}<p class="small muted">{preview.preexisting.length} conflit(s) existaient déjà dans la tournée confirmée et ne s’aggravent pas.</p>{/if}
 					<div class="row">
 						<button class="btn primary" onclick={accept} disabled={ack.length < preview.conflicts.length}>Accepter ce scénario</button>
 						<button class="btn" onclick={() => (preview = null)}>Fermer</button>
@@ -359,12 +311,6 @@
 				</div>
 			{/if}
 		</div>
-	{/if}
-	{#if data.scenarios.some((s) => s.status !== 'draft')}
-		<details>
-			<summary class="small">Scénarios passés</summary>
-			<ul class="small">{#each data.scenarios.filter((s) => s.status !== 'draft') as s (s.id)}<li>{s.name} : {s.status === 'accepted' ? `accepté le ${s.accepted_at?.slice(0, 10)}` : 'abandonné'}</li>{/each}</ul>
-		</details>
 	{/if}
 </section>
 
@@ -406,9 +352,6 @@
 		border-left: 6px solid var(--marker);
 		padding-left: 0.9rem;
 		margin-top: 1rem;
-	}
-	.narrow {
-		max-width: 14rem;
 	}
 	.review {
 		margin-top: 0.75rem;

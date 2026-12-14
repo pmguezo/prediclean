@@ -1082,5 +1082,13 @@ ALTER TABLE ai_log ADD COLUMN tokens_out INTEGER;
 ALTER TABLE ai_log ADD COLUMN cost_microusd INTEGER NOT NULL DEFAULT 0;
 CREATE INDEX ai_log_at ON ai_log(at);
 `
+	},
+	{
+		id: 17,
+		name: 'modular toolkit: user-selectable enabled_tools on settings',
+		sql: `
+-- NULL keeps all tools active for existing and example workspaces; new workspaces choose their tools.
+ALTER TABLE settings ADD COLUMN enabled_tools TEXT;
+`
 	}
 ];

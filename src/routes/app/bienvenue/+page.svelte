@@ -1,10 +1,11 @@
 <script lang="ts">
-	import { goto, invalidateAll } from '$app/navigation';
+	import { goto } from '$app/navigation';
 	import SettingsForm from '#lib/components/SettingsForm.svelte';
 	import ProfileChoice from '#lib/components/ProfileChoice.svelte';
 	import TaxSetupForm from '#lib/components/TaxSetupForm.svelte';
 	import MoneyInput from '#lib/components/MoneyInput.svelte';
 	import { PROFILES, isProfile, type BusinessProfile } from '#lib/domain/profiles.ts';
+	import { DEFAULT_NEW_TOOLS, TOOL_IDS, TOOLS, type ToolId } from '#lib/domain/tools.ts';
 	import { formatEur } from '#lib/domain/money.ts';
 	import type { PageProps } from './$types';
 	let { data }: PageProps = $props();
@@ -15,7 +16,7 @@
 	let err = $state<string | null>(null);
 	let busy = $state(false);
 
-	// step 1: the profile, preselected from the landing page when the visitor chose one there
+	// step 1: profile + initial toolkit selection
 	function landingChoice(): BusinessProfile | null {
 		try {
 			const v = localStorage.getItem('prediclean:profil');
@@ -26,6 +27,7 @@
 	}
 	let choice = $state<BusinessProfile | null>(null);
 	let fromLanding = $state(false);
+	let pickedTools = $state<ToolId[]>([...DEFAULT_NEW_TOOLS]);
 	$effect(() => {
 		if (data.profileStatus !== 'unset' || choice) return;
 		const v = landingChoice();
@@ -34,6 +36,14 @@
 			fromLanding = true;
 		}
 	});
+
+	function togglePick(id: ToolId) {
+		if (pickedTools.includes(id)) {
+			if (pickedTools.length > 1) pickedTools = pickedTools.filter((x) => x !== id);
+		} else {
+			pickedTools = [...pickedTools, id];
+		}
+	}
 
 	async function post(url: string, payload: object) {
 		busy = true;
@@ -50,19 +60,28 @@
 			busy = false;
 		}
 	}
-	async function after(stepId: string, action: 'done' | 'skip') {
-		const j = await post('/api/onboarding', { step: stepId, action });
+	async function after(stepId: string, action: 'done' | 'skip', extra: Record<string, unknown> = {}) {
+		const j = await post('/api/onboarding', { step: stepId, action, ...extra });
 		if (!j) return;
 		if (!j.next) await goto('/app', { invalidateAll: true });
 		else await goto(`/app/bienvenue?etape=${j.next}`, { invalidateAll: true });
 	}
-	async function chooseProfile() {
+	async function chooseProfile(startRightAway = false) {
 		if (!choice) return;
 		if (data.profileStatus === 'unset') {
 			const ok = await post('/api/profile', { action: 'confirm', profile: choice });
 			if (!ok) return;
 		}
-		await after('profil', 'done');
+		if (startRightAway) {
+			const j = await post('/api/onboarding', { action: 'finish', tools: pickedTools });
+			if (j) await goto('/app', { invalidateAll: true });
+			return;
+		}
+		await after('profil', 'done', { tools: pickedTools });
+	}
+	async function finishNow() {
+		const j = await post('/api/onboarding', { action: 'finish' });
+		if (j) await goto('/app', { invalidateAll: true });
 	}
 	async function lookAround() {
 		const mode = { solo: 'solo', renfort: 'demo', equipe: 'team' }[choice ?? 'solo'];
@@ -114,26 +133,46 @@
 					</li>
 				{/each}
 			</ol>
-			<p class="small muted">Étape {index + 1} sur {ob.steps.length}. Chaque étape peut être passée et complétée plus tard ; vous pouvez fermer et reprendre où vous en étiez.</p>
+			<p class="small muted">Étape {index + 1} sur {ob.steps.length}. Rien n’est obligatoire après la première étape : vous pouvez commencer tout de suite et affiner plus tard.</p>
 		{/if}
 	</header>
 
 	{#if err}<p class="notice danger" role="alert">{err}</p>{/if}
 
 	{#if step === 'profil'}
-		<p class="lead">Pour commencer, dites-nous comment vous travaillez. Les menus, les mots et les calculs s’adaptent à votre réponse ; vous pourrez en changer à tout moment.</p>
+		<p class="lead">Commencez léger : choisissez comment vous travaillez et les outils que vous voulez voir dans votre menu.</p>
 		{#if fromLanding && choice}<p class="small notice">Présélectionné d’après votre choix sur la page d’accueil : « {PROFILES[choice].short} ».</p>{/if}
-		<ProfileChoice bind:value={choice} legend="Votre activité" />
+		<ProfileChoice bind:value={choice} legend="1. Votre façon de travailler" />
+
+		<fieldset class="toolkit">
+			<legend>2. Quels outils voulez-vous activer pour démarrer ?</legend>
+			<p class="small muted">Vous pourrez en ajouter ou en masquer en un clic à tout moment — rien n’est jamais perdu.</p>
+			<div class="tool-grid">
+				{#each TOOL_IDS as id (id)}
+					{@const t = TOOLS[id]}
+					<label class="tool-card" class:on={pickedTools.includes(id)}>
+						<input type="checkbox" checked={pickedTools.includes(id)} onchange={() => togglePick(id)} />
+						<span>
+							<strong>{t.label}</strong>
+							{#if t.recommended}<span class="tag eau">conseillé</span>{/if}
+							<br /><span class="small muted">{t.description}</span>
+						</span>
+					</label>
+				{/each}
+			</div>
+		</fieldset>
+
 		<div class="acts">
-			<button class="btn primary" disabled={!choice || busy} onclick={chooseProfile}>Continuer</button>
-			<button class="btn ghost" disabled={!choice} onclick={lookAround}>D’abord regarder l’exemple {choice ? `« ${PROFILES[choice].short} »` : ''}</button>
+			<button class="btn primary" disabled={!choice || busy} onclick={() => chooseProfile(false)}>Continuer (régler mon départ)</button>
+			<button class="btn" disabled={!choice || busy} onclick={() => chooseProfile(true)}>Accéder tout de suite à mes outils</button>
+			<button class="btn ghost" disabled={!choice} onclick={lookAround}>Voir un exemple {choice ? `« ${PROFILES[choice].short} »` : ''}</button>
 		</div>
 	{:else if step === 'journee'}
-		<p class="lead">D’où partez-vous, quels jours et à quelles heures travaillez-vous ? C’est ce qui permet de placer un nouveau chantier dans {data.profile === 'solo' ? 'votre tournée' : 'vos tournées'}.</p>
+		<p class="lead">Indiquez simplement d’où vous partez et vos horaires habituels : cela suffit pour calculer vos tournées et trajets.</p>
 		<SettingsForm settings={data.settings} mode="onboarding" step onsaved={() => after('journee', 'done')} />
 	{:else if step === 'statut' || step === 'masse'}
 		<p class="lead">
-			{step === 'statut' ? 'Pour vous dire ce qui vous reste vraiment : vos cotisations, votre impôt et vos frais fixes.' : 'Forme de l’entreprise et rémunération du dirigeant. Le coût chargé de chaque salarié se règle dans Équipe.'}
+			{step === 'statut' ? 'Facultatif : sert uniquement si vous voulez voir ce qui vous reste net après cotisations et impôt.' : 'Forme de l’entreprise et rémunération du dirigeant. Le coût chargé de chaque salarié se règle dans Équipe.'}
 		</p>
 		<TaxSetupForm profile={data.profile} compact onsaved={() => after(step!, 'done')} />
 	{:else if step === 'objectif'}
@@ -187,17 +226,20 @@
 			</div>
 		</div>
 	{:else}
-		<p>Tout est prêt. <a href="/app">Aller à l’accueil</a></p>
+		<p>Tout est prêt. <a href="/app">Aller à ma boîte à outils</a></p>
 	{/if}
 
 	{#if step && step !== 'profil'}
-		<p class="skip"><button class="btn ghost" disabled={busy} onclick={() => after(step!, 'skip')}>Passer pour l’instant</button> <span class="small muted">Cette étape restera dans votre liste « à compléter ».</span></p>
+		<div class="skip row">
+			<button class="btn ghost" disabled={busy} onclick={() => after(step!, 'skip')}>Passer cette étape</button>
+			<button class="btn" disabled={busy} onclick={finishNow}>Terminer et ouvrir mes outils maintenant</button>
+		</div>
 	{/if}
 </div>
 
 <style>
 	.wrap {
-		max-width: 52rem;
+		max-width: 54rem;
 	}
 	.lead,
 	.intro p {
@@ -242,11 +284,43 @@
 			display: none;
 		}
 	}
+	.toolkit {
+		border: 0;
+		padding: 0;
+		margin: 1.25rem 0 0;
+	}
+	.toolkit legend {
+		font-weight: 700;
+		margin-bottom: 0.2rem;
+	}
+	.tool-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+		gap: 0.55rem;
+		margin-top: 0.5rem;
+	}
+	.tool-card {
+		display: flex;
+		gap: 0.55rem;
+		align-items: flex-start;
+		padding: 0.7rem 0.8rem;
+		border: 1px solid var(--line-strong);
+		border-radius: var(--radius-m);
+		background: var(--surface);
+		cursor: pointer;
+	}
+	.tool-card.on {
+		border-color: var(--eau);
+		background: var(--eau-soft);
+	}
+	.tool-card input {
+		margin-top: 0.25rem;
+	}
 	.acts {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0.5rem;
-		margin-top: 0.8rem;
+		margin-top: 1rem;
 	}
 	.narrow {
 		display: grid;
