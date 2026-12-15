@@ -7,6 +7,6 @@ After=network-online.target
 Type=oneshot
 User=fedora
 Environment=APP_DIR=/home/fedora/prediclean-app DATA_DIR=/home/fedora/prediclean-data DEP=44
-ExecStart=/home/fedora/prediclean-app/scripts/refresh-public.sh
+ExecStart=/usr/bin/bash /home/fedora/prediclean-app/scripts/refresh-public.sh
 MemoryMax=4G
 Nice=10

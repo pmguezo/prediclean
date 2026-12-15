@@ -6,4 +6,4 @@ Description=Prediclean database backup
 Type=oneshot
 User=fedora
 Environment=APP_DIR=/home/fedora/prediclean-app DATA_DIR=/home/fedora/prediclean-data BACKUP_DIR=/home/fedora/backups/prediclean
-ExecStart=/home/fedora/prediclean-app/scripts/backup.sh daily
+ExecStart=/usr/bin/bash /home/fedora/prediclean-app/scripts/backup.sh daily
