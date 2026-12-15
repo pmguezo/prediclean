@@ -42,7 +42,7 @@ sudo setsebool -P httpd_can_network_connect on
 # sudo semanage port -a -t http_port_t -p tcp 3400
 ```
 
-If a check fails, look at `sudo ausearch -m avc -ts recent`. The app itself runs from `/home/fedora` under systemd and needs no SELinux change.
+If a check fails, look at `sudo ausearch -m avc -ts recent`. The app itself runs from `/home/fedora` under systemd and needs no SELinux change. Units must start an interpreter from `/usr/bin` (`/usr/bin/node`, `/usr/bin/bash <script>`), never a script in `/home/fedora` directly: SELinux denies `init_t` executing `user_home_t` files, and the unit fails with `status=203/EXEC ... Permission denied`.
 
 ## 3. First install
 
