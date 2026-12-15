@@ -45,6 +45,17 @@
 			(Number(vc.insurancePerKmCents) || 0) +
 			(Number(vc.otherPerKmCents) || 0)
 	);
+	function setSimplePerKm(euros: number) {
+		if (!Number.isFinite(euros) || euros < 0) return;
+		const cents = Math.round(euros * 1000) / 10;
+		vc = { fuelPerKmCents: 0, maintenancePerKmCents: 0, tyresPerKmCents: 0, depreciationPerKmCents: 0, insurancePerKmCents: 0, otherPerKmCents: cents };
+	}
+	const VEHICLE_PRESETS = [
+		{ label: 'Électrique (~0,25 €/km)', eur: 0.25 },
+		{ label: 'Voiture (~0,40 €/km)', eur: 0.4 },
+		{ label: 'Utilitaire (~0,55 €/km)', eur: 0.55 },
+		{ label: 'Barème fiscal (~0,60 €/km)', eur: 0.6 }
+	];
 	const margin = $derived(Number(marginPct) / 100);
 	const markup = $derived(margin < 1 ? margin / (1 - margin) : Infinity);
 	const marginError = $derived(
@@ -149,6 +160,30 @@
 			<TimeInput id="ds" label="Je peux partir dès" bind:minutes={dayStart} />
 			<TimeInput id="de" label="Je dois être rentré·e avant" bind:minutes={dayEnd} />
 		</div>
+		{#if step}
+			<details style="margin-top:0.75rem">
+				<summary class="small">Pauses et battement entre chantiers (par défaut : {breaks.map((b) => `${b.duration} min`).join(', ') || 'aucune'}, {bufferMin} min entre chantiers)</summary>
+				<p class="muted small" style="margin-top:0.5rem">Chaque pause se place dans une plage horaire : par exemple 45 min de déjeuner entre 12 h et 14 h.</p>
+				{#each breaks as b, i (i)}
+					<div class="break">
+						<div class="field"><label for="bl{i}">Nom</label><input id="bl{i}" type="text" bind:value={b.label} /></div>
+						<TimeInput id="bs{i}" label="Au plus tôt à" bind:minutes={b.start} />
+						<TimeInput id="be{i}" label="Terminée avant" bind:minutes={b.end} />
+						<div class="field">
+							<label for="bd{i}">Durée</label>
+							<div class="unit-input"><input id="bd{i}" type="number" min="0" max="600" bind:value={b.duration} /><span class="unit">min</span></div>
+						</div>
+						<button type="button" class="btn small danger" onclick={() => (breaks = breaks.filter((_, j) => j !== i))}>Retirer</button>
+					</div>
+				{/each}
+				<button type="button" class="btn small" onclick={() => (breaks = [...breaks, { label: 'Pause', start: 600, end: 660, duration: 15 }])}>Ajouter une pause</button>
+				<div class="field" style="margin-top:1rem">
+					<label for="buf">Battement entre deux chantiers</label>
+					<span class="hint">Temps laissé libre après chaque passage (ranger, se garer, imprévus).</span>
+					<div class="unit-input"><input id="buf" type="number" min="0" max="120" bind:value={bufferMin} /><span class="unit">min</span></div>
+				</div>
+			</details>
+		{:else}
 		<h3>Pauses</h3>
 		<p class="muted small">Chaque pause se place dans une plage horaire : par exemple 45 min de déjeuner entre 12 h et 14 h.</p>
 		{#each breaks as b, i (i)}
@@ -165,11 +200,14 @@
 		{/each}
 		<button type="button" class="btn small" onclick={() => (breaks = [...breaks, { label: 'Pause', start: 600, end: 660, duration: 15 }])}>Ajouter une pause</button>
 		{/if}
+		{/if}
+		{#if !step}
 		<div class="field" style="margin-top:1rem">
 			<label for="buf">Battement entre deux chantiers</label>
 			<span class="hint">Temps laissé libre après chaque passage (ranger, se garer, imprévus).</span>
 			<div class="unit-input"><input id="buf" type="number" min="0" max="120" bind:value={bufferMin} /><span class="unit">min</span></div>
 		</div>
+		{/if}
 	</section>
 
 	{#if !step}
@@ -185,23 +223,38 @@
 
 	<section class="panel">
 		<h2>Ce que coûte votre véhicule</h2>
-		<p class="explain">
-			Comptez seulement ce que chaque kilomètre en plus vous coûte vraiment. Votre temps de conduite est déjà compté au-dessus : ne l’ajoutez pas ici. Si vous
-			utilisez le barème kilométrique fiscal, il contient déjà le carburant, l’entretien, les pneus, l’usure et l’assurance : mettez-le en une seule valeur dans « Autre ».
-		</p>
-		<div class="grid-2">
-			{#each vehicleFields as f (f.key)}
-				<div class="field">
-					<label for="vc-{f.key}">{f.label}</label>
-					<span class="hint">{f.hint}</span>
-					<div class="unit-input">
-						<input id="vc-{f.key}" type="number" min="0" step="0.1" inputmode="decimal" bind:value={vc[f.key]} />
-						<span class="unit">centimes / km</span>
-					</div>
-				</div>
+		<p class="small muted">Choisissez un repère simple ou saisissez votre coût au kilomètre (hors temps de conduite).</p>
+		<div class="row" style="margin-bottom:0.75rem">
+			{#each VEHICLE_PRESETS as pr (pr.label)}
+				<button type="button" class="btn small" onclick={() => setSimplePerKm(pr.eur)}>{pr.label}</button>
 			{/each}
 		</div>
-		<p class="total">Total : <strong class="num">{eur(perKm)} par km</strong></p>
+		<div class="field" style="max-width:16rem">
+			<label for="vc-simple">Coût au kilomètre</label>
+			<div class="unit-input">
+				<input id="vc-simple" type="number" min="0" max="10" step="0.01" inputmode="decimal" value={Math.round(perKm) / 100} oninput={(e) => setSimplePerKm(Number((e.currentTarget as HTMLInputElement).value))} />
+				<span class="unit">€ / km</span>
+			</div>
+		</div>
+		<details style="margin-top:0.5rem">
+			<summary class="small">Détailler poste par poste (carburant, entretien, pneus, assurance…)</summary>
+			<p class="explain" style="margin-top:0.5rem">
+				Comptez seulement ce que chaque kilomètre en plus vous coûte vraiment. Votre temps de conduite est déjà compté à part. Si vous utilisez le barème kilométrique fiscal, mettez-le directement ci-dessus.
+			</p>
+			<div class="grid-2">
+				{#each vehicleFields as f (f.key)}
+					<div class="field">
+						<label for="vc-{f.key}">{f.label}</label>
+						<span class="hint">{f.hint}</span>
+						<div class="unit-input">
+							<input id="vc-{f.key}" type="number" min="0" step="0.1" inputmode="decimal" bind:value={vc[f.key]} />
+							<span class="unit">centimes / km</span>
+						</div>
+					</div>
+				{/each}
+			</div>
+			<p class="total">Total détaillé : <strong class="num">{eur(perKm)} par km</strong></p>
+		</details>
 	</section>
 
 	{#if !step}
@@ -254,7 +307,7 @@
 					</select>
 				</div>
 				{#if identity.vatRegime === 'assujetti'}
-					<div class="field"><label for="id-rate">Taux de TVA</label><div class="unit-input"><input id="id-rate" type="number" min="0" max="3000" step="10" bind:value={identity.vatRateBp} /><span class="unit">centièmes de % (2000 = 20 %)</span></div></div>
+					<div class="field"><label for="id-rate">Taux de TVA</label><div class="unit-input"><input id="id-rate" type="number" min="0" max="30" step="0.1" value={identity.vatRateBp / 100} oninput={(e) => (identity.vatRateBp = Math.round(Number(e.currentTarget.value) * 100))} /><span class="unit">%</span></div></div>
 					<div class="field"><label for="id-vatn">N° de TVA intracommunautaire</label><input id="id-vatn" type="text" bind:value={identity.vatNumber} /></div>
 				{/if}
 				<div class="field"><label for="id-ins">Assurance (RC Pro)</label><input id="id-ins" type="text" bind:value={identity.insurance} /></div>

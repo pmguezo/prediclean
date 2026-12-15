@@ -53,11 +53,11 @@
 	let dnc = $state(untrack(() => !!hit.prospect?.do_not_contact));
 	let qualification = $state(untrack(() => hit.prospect?.qualification ?? ''));
 	let contactName = $state('');
-	let contactEmail = $state('');
-	let contactPhone = $state('');
-	let contactSource = $state('');
+	let contactEmail = $state(untrack(() => hit.contacts?.email ?? ''));
+	let contactPhone = $state(untrack(() => hit.contacts?.phone ?? ''));
+	let contactSource = $state(untrack(() => (hit.contacts?.phone || hit.contacts?.email ? 'base de coordonnées publiques' : '')));
 	let log = $state<{ at: string; channel: string; outcome: string | null; note: string | null }[]>([]);
-	let company = $state.raw<null | { info: { name: string; legalForm: string | null; employeesBand: string | null; employeesYear: string | null; finances: { year: string; revenue: number | null; netIncome: number | null }[]; financesScope: string; hq: { address: string } | null; fetchedAt: string; source: string } | null; error: string | null; cached: boolean }>(null);
+	let company = $state.raw<null | { info: { name: string; legalForm: string | null; employeesBand: string | null; employeesYear: string | null; dirigeants?: { name: string; role: string | null }[]; finances: { year: string; revenue: number | null; netIncome: number | null }[]; financesScope: string; hq: { address: string } | null; fetchedAt: string; source: string } | null; error: string | null; cached: boolean }>(null);
 	let saving = $state(false);
 	let msg = $state('');
 	let err = $state('');
@@ -191,6 +191,17 @@
 		if (id) goto(`/app/simuler?prospect=${id}`);
 	}
 
+	function addToRound() {
+		const params = new URLSearchParams({
+			composer: '1',
+			addName: hit.name,
+			addAddress: hit.address,
+			addLat: String(hit.lat),
+			addLng: String(hit.lng)
+		});
+		goto(`/app/tournee?${params.toString()}`);
+	}
+
 	const mailto = $derived(
 		contactEmail ? `mailto:${encodeURIComponent(contactEmail)}?subject=${encodeURIComponent(subjectText)}&body=${encodeURIComponent(bodyText)}` : null
 	);
@@ -279,6 +290,10 @@
 			{#if company?.info}
 				<dl>
 					{#if company.info.hq}<dt>Siège</dt><dd>{company.info.hq.address}</dd>{/if}
+					{#if company.info.dirigeants?.length}
+						<dt>Dirigeant(s)</dt>
+						<dd>{company.info.dirigeants.map((d) => (d.role ? `${d.name} (${d.role})` : d.name)).join(' · ')}</dd>
+					{/if}
 					<dt>Chiffre d’affaires</dt>
 					<dd>
 						{#if company.info.finances.length}
@@ -292,13 +307,30 @@
 				<p class="small muted">Chiffres de l’entreprise : {company.error}.</p>
 			{/if}
 			<h4>Coordonnées</h4>
+			{#if contactPhone || contactEmail || hit.contacts?.website}
+				<div class="quick-contacts row">
+					{#if contactPhone}<a class="btn small primary" href="tel:{contactPhone.replace(/\s/g, '')}">Appeler {contactPhone}</a>{/if}
+					{#if contactEmail}<a class="btn small" href="mailto:{contactEmail}">{contactEmail}</a>{/if}
+					{#if hit.contacts?.website}<a class="btn small ghost" href={hit.contacts.website} target="_blank" rel="noopener">Site web ↗</a>{/if}
+				</div>
+			{/if}
 			{#if buyerSiret}
 				<BuyerContacts
 					siret={buyerSiret}
+					onloaded={(list) => {
+						if (!contactPhone) {
+							const ph = list.find((c) => c.channel === 'phone' && c.decision !== 'rejected' && c.branch_match !== 'wrong');
+							if (ph) contactPhone = ph.value;
+						}
+						if (!contactEmail) {
+							const em = list.find((c) => c.channel === 'email' && c.decision !== 'rejected' && c.branch_match !== 'wrong');
+							if (em) contactEmail = em.value;
+						}
+					}}
 					onuse={(c) => {
 						if (c.channel === 'email') contactEmail = c.value;
 						if (c.channel === 'phone') contactPhone = c.value;
-						contactSource = `${c.source === 'osm' ? 'OpenStreetMap' : 'site web de l’agence'}, vérifié le ${new Date().toLocaleDateString('fr-FR')}`;
+						contactSource = `${c.source === 'osm' ? 'OpenStreetMap' : c.source === 'manual' ? 'saisi manuellement' : 'site officiel'}, vérifié le ${new Date().toLocaleDateString('fr-FR')}`;
 					}}
 				/>
 			{:else if hit.type === 'copro'}
@@ -340,7 +372,8 @@
 		<label class="check"><input type="checkbox" bind:checked={dnc} /> Ne pas démarcher (opposition exprimée)</label>
 		<div class="row">
 			<button class="btn" onclick={() => save()} disabled={saving}>{prospectId ? 'Enregistrer' : 'Enregistrer comme prospect'}</button>
-			<button class="btn primary" onclick={simulate}>Simuler un passage</button>
+			<button class="btn primary" onclick={simulate}>Simuler un devis</button>
+			<button class="btn" onclick={addToRound}>+ Ajouter à ma tournée</button>
 		</div>
 		{#if msg}<p class="small" role="status">{msg}</p>{/if}
 		{#if err}<p class="notice danger small" role="alert">{err}</p>{/if}
@@ -469,5 +502,8 @@
 	}
 	.rec select {
 		width: auto;
+	}
+	.quick-contacts {
+		margin: 0.35rem 0 0.55rem;
 	}
 </style>

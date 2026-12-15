@@ -2,9 +2,13 @@ import { isPublicBuyer } from '#lib/domain/categories.ts';
 // Territory search over the bounded regional index (R*Tree prefilter + exact geometry).
 import { all, getDb, one } from './db/index.ts';
 import { areaBBox, areaContains, type SearchArea } from '#lib/domain/geometry.ts';
+import { addDays, todayParis } from '#lib/domain/dates.ts';
+import { contactSummaryBySirets, type ContactSummary } from './contacts.ts';
 import { ValidationError } from './settings.ts';
 
 export type SearchCategory = 'copro' | 'syndic' | 'centre_affaires' | 'bureaux' | 'petits_bureaux';
+export type MandateFilter = 'all' | 'active' | 'expiring_12m';
+export type SearchSort = 'default' | 'lots_desc' | 'lots_asc' | 'contacts_first' | 'syndic_portfolio';
 
 export interface Territory {
 	id: number;
@@ -70,6 +74,7 @@ export interface CoproHit {
 	lastUpdate: string | null;
 	areas: string[];
 	matchKinds: string[];
+	contacts: ContactSummary | null;
 	prospect: ProspectAnn | null;
 }
 
@@ -96,6 +101,7 @@ export interface EtabHit {
 	linkedLots: number;
 	areas: string[];
 	matchKinds: string[];
+	contacts: ContactSummary | null;
 	prospect: ProspectAnn | null;
 }
 
@@ -106,6 +112,8 @@ export interface ProspectAnn {
 	do_not_contact: number;
 	qualification: string | null;
 	site_id: number | null;
+	contact_phone?: string | null;
+	contact_email?: string | null;
 }
 
 interface CoproRow {
@@ -155,14 +163,46 @@ export interface SearchResult {
 	etabs: EtabHit[];
 	truncated: boolean;
 	counts: Record<string, number>;
+	stats: {
+		totalCoprosInArea: number;
+		proSyndicCopros: number;
+		hiddenWithoutSyndic: number;
+		withContacts: number;
+	};
 	sources: { source: string; label: string; source_date: string | null; imported_at: string | null; licence: string | null; scope: string | null; mapping_version: string | null }[];
 }
 
-export function search(
-	b: number,
-	areas: SearchArea[],
-	opts: { categories: SearchCategory[]; minLots?: number; text?: string; limit?: number; statuses?: string[] }
-): SearchResult {
+export interface SearchOptions {
+	categories: SearchCategory[];
+	minLots?: number;
+	maxLots?: number;
+	onlyProSyndic?: boolean;
+	mandateFilter?: MandateFilter;
+	excludePublic?: boolean;
+	onlyWithContacts?: boolean;
+	sortBy?: SearchSort;
+	text?: string;
+	limit?: number;
+	statuses?: string[];
+}
+
+function mergeContacts(buyer: ContactSummary | undefined, prospect: ProspectAnn | null): ContactSummary | null {
+	const phone = prospect?.contact_phone || buyer?.phone || null;
+	const email = prospect?.contact_email || buyer?.email || null;
+	const website = buyer?.website || null;
+	const form = buyer?.form || null;
+	if (!phone && !email && !website && !form) return null;
+	return {
+		phone,
+		email,
+		website,
+		form,
+		count: (buyer?.count ?? 0) + (prospect?.contact_phone && !buyer?.phone ? 1 : 0) + (prospect?.contact_email && !buyer?.email ? 1 : 0),
+		verified: Boolean(buyer?.verified || prospect?.contact_phone || prospect?.contact_email)
+	};
+}
+
+export function search(b: number, areas: SearchArea[], opts: SearchOptions): SearchResult {
 	if (areas.length === 0) throw new ValidationError('Choisissez ou dessinez au moins une zone.');
 	if (areas.length > 30) throw new ValidationError('Trop de zones à la fois (30 au plus).');
 	const db = getDb();
@@ -170,10 +210,10 @@ export function search(
 	const cats = new Set(opts.categories);
 	const text = opts.text?.trim().toLowerCase() ?? '';
 	const ann = new Map(
-		all<ProspectAnn & { source: string; source_id: string }>(`SELECT id, status, note, do_not_contact, qualification, site_id, source, source_id FROM prospect WHERE business_id = ?`, b).map((p) => [
-			`${p.source}:${p.source_id}`,
-			p
-		])
+		all<ProspectAnn & { source: string; source_id: string }>(
+			`SELECT id, status, note, do_not_contact, qualification, site_id, contact_phone, contact_email, source, source_id FROM prospect WHERE business_id = ?`,
+			b
+		).map((p) => [`${p.source}:${p.source_id}`, p])
 	);
 	const coproQ = db.prepare(
 		`SELECT c.* FROM pub_copro_rtree r JOIN pub_copro c ON c.id = r.id WHERE r.min_lng <= ? AND r.max_lng >= ? AND r.min_lat <= ? AND r.max_lat >= ?`
@@ -211,7 +251,11 @@ export function search(
 
 	// Syndic offices: also those outside the area that manage a building inside it.
 	const linkedStats = new Map<string, { copros: number; lots: number }>();
+	let totalCoprosInArea = 0;
+	let proSyndicCopros = 0;
 	for (const h of coproHits.values()) {
+		totalCoprosInArea++;
+		if (h.row.syndic_type === 'professionnel') proSyndicCopros++;
 		const s = h.row.syndic_siret;
 		if (!s) continue;
 		const st = linkedStats.get(s) ?? { copros: 0, lots: 0 };
@@ -226,25 +270,43 @@ export function search(
 		for (const e of all<EtabRow>(`SELECT * FROM pub_etab WHERE siret IN (${chunk.map(() => '?').join(',')})`, ...chunk)) etabBySiret.set(e.siret, e);
 	}
 	if (cats.has('syndic')) {
-		for (const [siret, e] of etabBySiret) {
+		for (const [, e] of etabBySiret) {
 			if (!etabHits.has(e.id)) etabHits.set(e.id, { row: e, areas: new Set(), kinds: new Set(['gère un immeuble de la zone']) });
 		}
 	}
 
+	// Batch-load all known contacts for every buyer SIRET involved in this search
+	const allSirets = [...sirets, ...[...etabHits.values()].map((h) => h.row.siret)];
+	const contactMap = contactSummaryBySirets(b, allSirets);
+
 	const matchesText = (s: string) => !text || s.toLowerCase().includes(text);
 	const statuses = opts.statuses?.length ? new Set(opts.statuses) : null;
 	const statusOk = (p: ProspectAnn | null | undefined) => !statuses || statuses.has(p?.status ?? 'nouveau');
+	const today = todayParis();
+	const in12m = addDays(today, 365);
 
+	let hiddenWithoutSyndic = 0;
 	let copros: CoproHit[] = [];
 	if (cats.has('copro')) {
 		for (const h of coproHits.values()) {
 			const r = h.row;
+			if (opts.onlyProSyndic && r.syndic_type !== 'professionnel') {
+				hiddenWithoutSyndic++;
+				continue;
+			}
+			if (opts.mandateFilter === 'active' && r.mandate !== 'Mandat en cours') continue;
+			if (opts.mandateFilter === 'expiring_12m') {
+				if (!r.mandate_end || r.mandate_end < today || r.mandate_end > in12m) continue;
+			}
 			if (opts.minLots && (r.lots_total ?? 0) < opts.minLots) continue;
+			if (opts.maxLots && (r.lots_total ?? 0) > opts.maxLots) continue;
 			const address = fullAddr(r.address, r.postcode, r.city);
 			if (!matchesText(`${r.name ?? ''} ${address} ${r.syndic_name ?? ''}`)) continue;
 			const p = ann.get(`rnic:${r.rnic_id}`) ?? null;
 			if (!statusOk(p)) continue;
 			const se = r.syndic_siret ? etabBySiret.get(r.syndic_siret) : undefined;
+			const contacts = mergeContacts(r.syndic_siret ? contactMap.get(r.syndic_siret) : undefined, p);
+			if (opts.onlyWithContacts && !contacts?.phone && !contacts?.email) continue;
 			copros.push({
 				type: 'copro',
 				id: `c${r.id}`,
@@ -271,13 +333,13 @@ export function search(
 							etat: se.etat
 						}
 					: null,
-				// a professional syndic without a matching establishment is not guessed: it stays unresolved
 				buyerStatus: se ? 'resolved' : r.syndic_type === 'professionnel' ? 'unresolved' : 'none',
 				mandate: r.mandate,
 				mandateEnd: r.mandate_end,
 				lastUpdate: r.last_update,
 				areas: [...h.areas],
 				matchKinds: [...h.kinds],
+				contacts,
 				prospect: p
 			});
 		}
@@ -286,10 +348,14 @@ export function search(
 	for (const h of etabHits.values()) {
 		const r = h.row;
 		if (r.lat === null || r.lng === null) continue;
+		const pub = isPublicBuyer(r.naf, r.legal_form);
+		if (opts.excludePublic && pub) continue;
 		const address = fullAddr(r.address, r.postcode, r.city);
 		if (!matchesText(`${r.name} ${r.brand ?? ''} ${address}`)) continue;
 		const p = ann.get(`sirene:${r.siret}`) ?? null;
 		if (!statusOk(p)) continue;
+		const contacts = mergeContacts(contactMap.get(r.siret), p);
+		if (opts.onlyWithContacts && !contacts?.phone && !contacts?.email) continue;
 		const st = linkedStats.get(r.siret);
 		etabs.push({
 			type: 'etab',
@@ -300,7 +366,7 @@ export function search(
 			brand: r.brand,
 			category: r.category,
 			naf: r.naf,
-			publicBuyer: isPublicBuyer(r.naf, r.legal_form),
+			publicBuyer: pub,
 			employeesBand: r.employees_band,
 			employeesYear: r.employees_year,
 			isHq: !!r.is_hq,
@@ -313,12 +379,36 @@ export function search(
 			linkedLots: st?.lots ?? 0,
 			areas: [...h.areas],
 			matchKinds: [...h.kinds],
+			contacts,
 			prospect: p
 		});
 	}
-	const counts = { copro: copros.length, syndic: etabs.filter((e) => e.category === 'syndic').length, centre_affaires: etabs.filter((e) => e.category === 'centre_affaires').length, bureaux: etabs.filter((e) => e.category === 'bureaux').length };
-	copros.sort((a, b) => (b.lots ?? 0) - (a.lots ?? 0));
-	etabs.sort((a, b) => b.linkedCopros - a.linkedCopros || a.name.localeCompare(b.name));
+
+	const counts = {
+		copro: copros.length,
+		syndic: etabs.filter((e) => e.category === 'syndic').length,
+		centre_affaires: etabs.filter((e) => e.category === 'centre_affaires').length,
+		bureaux: etabs.filter((e) => e.category === 'bureaux').length,
+		petits_bureaux: etabs.filter((e) => e.category === 'petits_bureaux').length
+	};
+
+	const contactScore = (c: ContactSummary | null) => (c?.phone && c?.email ? 3 : c?.phone || c?.email ? 2 : c?.website ? 1 : 0);
+	const sortBy = opts.sortBy ?? 'default';
+	if (sortBy === 'lots_asc') {
+		copros.sort((a, b2) => (a.lots ?? 999999) - (b2.lots ?? 999999));
+	} else if (sortBy === 'contacts_first') {
+		copros.sort((a, b2) => contactScore(b2.contacts) - contactScore(a.contacts) || (b2.lots ?? 0) - (a.lots ?? 0));
+		etabs.sort((a, b2) => contactScore(b2.contacts) - contactScore(a.contacts) || b2.linkedCopros - a.linkedCopros || a.name.localeCompare(b2.name));
+	} else if (sortBy === 'syndic_portfolio') {
+		copros.sort((a, b2) => (b2.syndicSiret ? linkedStats.get(b2.syndicSiret)?.copros ?? 0 : 0) - (a.syndicSiret ? linkedStats.get(a.syndicSiret)?.copros ?? 0 : 0) || (b2.lots ?? 0) - (a.lots ?? 0));
+		etabs.sort((a, b2) => b2.linkedCopros - a.linkedCopros || b2.linkedLots - a.linkedLots || a.name.localeCompare(b2.name));
+	} else {
+		copros.sort((a, b2) => (b2.lots ?? 0) - (a.lots ?? 0));
+		etabs.sort((a, b2) => b2.linkedCopros - a.linkedCopros || a.name.localeCompare(b2.name));
+	}
+
+	const withContacts = [...copros, ...etabs].filter((h) => h.contacts?.phone || h.contacts?.email).length;
+
 	if (copros.length + etabs.length > limit) {
 		truncated = true;
 		copros = copros.slice(0, Math.max(0, limit - Math.min(etabs.length, limit / 2)));
@@ -329,6 +419,12 @@ export function search(
 		etabs,
 		truncated,
 		counts,
+		stats: {
+			totalCoprosInArea,
+			proSyndicCopros,
+			hiddenWithoutSyndic,
+			withContacts
+		},
 		sources: all(`SELECT source, label, source_date, imported_at, licence, scope, mapping_version FROM source_meta ORDER BY source`)
 	};
 }

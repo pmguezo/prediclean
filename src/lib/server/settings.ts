@@ -2,6 +2,7 @@ import { one, run, tx } from './db/index.ts';
 import { vehicleCostPerKm, type VehicleComponents } from '#lib/domain/pricing.ts';
 import { assumptionResolver, recordAssumptions, type EconomicAssumptions } from './terms.ts';
 import { todayParis } from '#lib/domain/dates.ts';
+import { isToolId, parseEnabledTools, type ToolId } from '#lib/domain/tools.ts';
 
 export interface BreakRule {
 	label: string;
@@ -50,6 +51,8 @@ export interface Settings {
 	};
 	openingBalanceCents: number | null;
 	openingBalanceDate: string | null;
+	enabledTools: ToolId[];
+	enabledToolsExplicit: boolean;
 	updatedAt: string;
 }
 
@@ -96,6 +99,7 @@ interface Row {
 	payment_terms: string | null;
 	opening_balance_cents: number | null;
 	opening_balance_date: string | null;
+	enabled_tools: string | null;
 	updated_at: string;
 }
 
@@ -148,6 +152,8 @@ export function getSettings(businessId: number): Settings {
 		},
 		openingBalanceCents: r.opening_balance_cents ?? null,
 		openingBalanceDate: r.opening_balance_date ?? null,
+		enabledTools: parseEnabledTools(r.enabled_tools),
+		enabledToolsExplicit: r.enabled_tools !== null,
 		updatedAt: r.updated_at
 	};
 }
@@ -176,6 +182,7 @@ export interface SettingsPatch {
 	sender?: { name?: string | null; company?: string | null; phone?: string | null; email?: string | null };
 	identity?: Partial<Settings['identity']>;
 	openingBalance?: { cents: number | null; date: string | null };
+	enabledTools?: ToolId[];
 }
 
 import { ValidationError } from './errors.ts';
@@ -246,6 +253,12 @@ export function validatePatch(p: SettingsPatch): SettingsPatch {
 		}
 		out.vehicleComponents = v;
 	}
+	if (p.enabledTools !== undefined) {
+		if (!Array.isArray(p.enabledTools)) throw new ValidationError('Liste d’outils invalide.', 'enabledTools');
+		const tools = [...new Set(p.enabledTools.filter(isToolId))];
+		if (tools.length === 0) throw new ValidationError('Gardez au moins un outil actif.', 'enabledTools');
+		out.enabledTools = tools;
+	}
 	return out;
 }
 
@@ -307,7 +320,8 @@ const COLS: Record<string, (p: SettingsPatch) => [string, unknown][]> = {
 		['sender_company', p.sender?.company?.trim().slice(0, 120) || null],
 		['sender_phone', p.sender?.phone?.trim().slice(0, 40) || null],
 		['sender_email', p.sender?.email?.trim().slice(0, 200) || null]
-	]
+	],
+	enabledTools: (p) => [['enabled_tools', JSON.stringify(p.enabledTools)]]
 };
 
 export function economicSnapshot(s: Settings): EconomicAssumptions {

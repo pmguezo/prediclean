@@ -26,7 +26,7 @@ export interface NearHit {
 	slot: string | null;
 }
 
-export async function nearRound(b: number, opts: { weekday: number; categories: string[]; maxKm: number; durationMin: number }) {
+export async function nearRound(b: number, opts: { weekday: number; categories: string[]; maxKm: number; durationMin: number; onlyProSyndic?: boolean; minLots?: number }) {
 	if (!(opts.weekday >= 1 && opts.weekday <= 7)) throw new ValidationError('Jour invalide.');
 	const s = getSettings(b);
 	let date = addDays(todayParis(), 1);
@@ -40,11 +40,13 @@ export async function nearRound(b: number, opts: { weekday: number; categories: 
 	for (const st of visitStops) {
 		const bb = bboxOfCircle(st.loc!.lat, st.loc!.lng, km);
 		if (opts.categories.includes('copro')) {
-			for (const r of all<{ rnic_id: string; name: string | null; address: string | null; city: string | null; lat: number; lng: number; lots_total: number | null }>(
-				`SELECT c.rnic_id, c.name, c.address, c.city, c.lat, c.lng, c.lots_total FROM pub_copro_rtree t JOIN pub_copro c ON c.id = t.id
+			for (const r of all<{ rnic_id: string; name: string | null; address: string | null; city: string | null; lat: number; lng: number; lots_total: number | null; syndic_type: string | null }>(
+				`SELECT c.rnic_id, c.name, c.address, c.city, c.lat, c.lng, c.lots_total, c.syndic_type FROM pub_copro_rtree t JOIN pub_copro c ON c.id = t.id
 				 WHERE t.min_lng <= ? AND t.max_lng >= ? AND t.min_lat <= ? AND t.max_lat >= ?`,
 				bb.maxLng, bb.minLng, bb.maxLat, bb.minLat
 			)) {
+				if (opts.onlyProSyndic && r.syndic_type !== 'professionnel') continue;
+				if (opts.minLots && (r.lots_total ?? 0) < opts.minLots) continue;
 				const d = haversineKm(st.loc!, r);
 				if (d > km || ownSites.has(`${r.lat.toFixed(5)},${r.lng.toFixed(5)}`)) continue;
 				const prev = seen.get(`rnic:${r.rnic_id}`);

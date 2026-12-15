@@ -4,9 +4,31 @@
 	import MoneyInput from '#lib/components/MoneyInput.svelte';
 	import AiSettings from '#lib/components/AiSettings.svelte';
 	import { formatEur } from '#lib/domain/money.ts';
+	import { TOOL_IDS, TOOLS, type ToolId } from '#lib/domain/tools.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
+	let toolBusy = $state(false);
+	let toolErr = $state('');
+	async function toggleTool(id: ToolId) {
+		toolErr = '';
+		const next = new Set(data.enabledTools);
+		if (next.has(id)) {
+			if (next.size <= 1) {
+				toolErr = 'Gardez au moins un outil actif.';
+				return;
+			}
+			next.delete(id);
+		} else next.add(id);
+		toolBusy = true;
+		try {
+			const r = await fetch('/api/settings', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ enabledTools: [...next] }) });
+			if (!r.ok) toolErr = (await r.json().catch(() => ({}))).message ?? 'Modification impossible.';
+			else await invalidateAll();
+		} finally {
+			toolBusy = false;
+		}
+	}
 
 	let offStart = $state('');
 	let offEnd = $state('');
@@ -73,6 +95,21 @@
 		<a href="/app/profil">Changer de profil</a>
 	</p>
 	{#if data.todo.length}<p class="small">À compléter : {#each data.todo as t, i (t.id)}{i ? ' · ' : ''}<a href="/app/bienvenue?etape={t.id}">{t.label}</a>{/each}</p>{/if}
+</section>
+
+<section class="panel block" aria-labelledby="h-tools">
+	<h2 id="h-tools">Ma boîte à outils</h2>
+	<p class="small muted">Activez uniquement les outils que vous utilisez : votre menu reste clair, et désactiver un outil ne supprime rien.</p>
+	<div class="tool-list">
+		{#each TOOL_IDS as id (id)}
+			{@const t = TOOLS[id]}
+			<label class="tool-row">
+				<input type="checkbox" checked={data.enabledTools.includes(id)} disabled={toolBusy} onchange={() => toggleTool(id)} />
+				<span><strong>{t.label}</strong><br /><span class="small muted">{t.description}</span></span>
+			</label>
+		{/each}
+	</div>
+	{#if toolErr}<p class="small notice danger">{toolErr}</p>{/if}
 </section>
 <p class="muted" style="margin-top:0.75rem">Ces hypothèses servent aux nouveaux calculs. Un devis accepté garde une copie des hypothèses du jour où vous l’avez accepté.</p>
 
@@ -185,5 +222,22 @@
 	}
 	.additem :global(.field) {
 		flex: 1 1 9rem;
+	}
+	.tool-list {
+		display: grid;
+		gap: 0.5rem;
+		margin-top: 0.5rem;
+	}
+	.tool-row {
+		display: flex;
+		gap: 0.55rem;
+		align-items: flex-start;
+		padding: 0.5rem 0.6rem;
+		border: 1px solid var(--line);
+		border-radius: var(--radius-s);
+		cursor: pointer;
+	}
+	.tool-row input {
+		margin-top: 0.25rem;
 	}
 </style>

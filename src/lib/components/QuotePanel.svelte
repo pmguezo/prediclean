@@ -580,46 +580,48 @@
 		<p class="notice danger" role="alert">{result.message}</p>
 	{/if}
 
-	<h3>Le trajet, avant et après</h3>
-	<table class="data small">
-		<thead><tr><th>Trajet</th><th class="r">Durée</th><th class="r">Distance</th><th>Source</th><th></th></tr></thead>
-		<tbody>
-			{#if option.displaced}
-				{@const l = option.displaced}
-				<tr class="displaced">
-					<td>Remplacé : {legLine(l)}</td>
-					<td class="r num">−{Math.round(l.minutes)} min</td>
-					<td class="r num">−{formatKm(l.meters)}</td>
-					<td>{legSource(l)}</td>
-					<td><button class="btn small ghost" onclick={() => startEdit(l)}>Corriger</button></td>
+	<details class="assume">
+		<summary>Détail du trajet (avant / après) et correction manuelle</summary>
+		<table class="data small" style="margin-top:0.5rem">
+			<thead><tr><th>Trajet</th><th class="r">Durée</th><th class="r">Distance</th><th>Source</th><th></th></tr></thead>
+			<tbody>
+				{#if option.displaced}
+					{@const l = option.displaced}
+					<tr class="displaced">
+						<td>Remplacé : {legLine(l)}</td>
+						<td class="r num">−{Math.round(l.minutes)} min</td>
+						<td class="r num">−{formatKm(l.meters)}</td>
+						<td>{legSource(l)}</td>
+						<td><button class="btn small ghost" onclick={() => startEdit(l)}>Corriger</button></td>
+					</tr>
+					{#if editing === `${l.fromKey}>${l.toKey}`}{@render editor(l)}{/if}
+				{/if}
+				{#each option.newLegs as l (l.fromKey + l.toKey)}
+					<tr class="added">
+						<td>Ajouté : {legLine(l)}</td>
+						<td class="r num">+{Math.round(l.minutes)} min</td>
+						<td class="r num">+{formatKm(l.meters)}</td>
+						<td>{legSource(l)} {#if l.uncertain}<span class="tag warn">estimé</span>{/if}</td>
+						<td>
+							<button class="btn small ghost" onclick={() => startEdit(l)}>Corriger</button>
+							{#if l.source === 'manual'}<button class="btn small ghost" onclick={() => resetLeg(l)}>Rétablir</button>{/if}
+						</td>
+					</tr>
+					{#if editing === `${l.fromKey}>${l.toKey}`}{@render editor(l)}{/if}
+				{/each}
+				<tr class="total">
+					<td>Différence</td>
+					<td class="r num">{formatSignedMinutes(option.deltaTravelMin)}</td>
+					<td class="r num">{option.deltaMeters >= 0 ? '+' : '−'}{formatKm(Math.abs(option.deltaMeters))}</td>
+					<td colspan="2"></td>
 				</tr>
-				{#if editing === `${l.fromKey}>${l.toKey}`}{@render editor(l)}{/if}
-			{/if}
-			{#each option.newLegs as l (l.fromKey + l.toKey)}
-				<tr class="added">
-					<td>Ajouté : {legLine(l)}</td>
-					<td class="r num">+{Math.round(l.minutes)} min</td>
-					<td class="r num">+{formatKm(l.meters)}</td>
-					<td>{legSource(l)} {#if l.uncertain}<span class="tag warn">estimé</span>{/if}</td>
-					<td>
-						<button class="btn small ghost" onclick={() => startEdit(l)}>Corriger</button>
-						{#if l.source === 'manual'}<button class="btn small ghost" onclick={() => resetLeg(l)}>Rétablir</button>{/if}
-					</td>
-				</tr>
-				{#if editing === `${l.fromKey}>${l.toKey}`}{@render editor(l)}{/if}
-			{/each}
-			<tr class="total">
-				<td>Différence</td>
-				<td class="r num">{formatSignedMinutes(option.deltaTravelMin)}</td>
-				<td class="r num">{option.deltaMeters >= 0 ? '+' : '−'}{formatKm(Math.abs(option.deltaMeters))}</td>
-				<td colspan="2"></td>
-			</tr>
-		</tbody>
-	</table>
-	<p class="small muted">
-		Journée avant : {formatMinutes(option.baseline.travelMin)} de route, {formatKm(option.baseline.meters)}, retour {minutesToHHMM(option.baseline.returnAt)}. Après :
-		{formatMinutes(option.proposed.travelMin)}, {formatKm(option.proposed.meters)}, retour {minutesToHHMM(option.proposed.returnAt)}.
-	</p>
+			</tbody>
+		</table>
+		<p class="small muted">
+			Journée avant : {formatMinutes(option.baseline.travelMin)} de route, {formatKm(option.baseline.meters)}, retour {minutesToHHMM(option.baseline.returnAt)}. Après :
+			{formatMinutes(option.proposed.travelMin)}, {formatKm(option.proposed.meters)}, retour {minutesToHHMM(option.proposed.returnAt)}.
+		</p>
+	</details>
 	{#if option.shiftedConfirmed.length > 0}
 		<p class="small notice">
 			Ce créneau décalerait des passages déjà confirmés (dans leur créneau d’accès) :
@@ -628,23 +630,25 @@
 	{/if}
 	{#if errorMsg}<p class="notice danger small" role="alert">{errorMsg}</p>{/if}
 
-	<h3>Ce qui compose le prix</h3>
-	{#if result.ok}
-		<table class="data">
-			<tbody>
-				{#each result.r.lines as l (l.key)}
-					<tr><td>{l.label}<br /><span class="small muted">{l.detail}</span></td><td class="r num">{formatEur(l.cents)}</td></tr>
-				{/each}
-				<tr class="total"><td>Coût total</td><td class="r num">{formatEur(result.r.totalCostCents)}</td></tr>
-				<tr><td>{reserveWord} : {formatPct(result.r.marginBp / 10000)} du prix<br /><span class="small muted">coût ÷ (1 − {formatPct(result.r.marginBp / 10000)}), arrondi au centime supérieur</span></td><td class="r num">{formatEur(result.r.floorCents - result.r.totalCostCents)}</td></tr>
-				<tr class="total"><td>Prix minimum par passage</td><td class="r num">{formatEur(result.r.floorCents)}</td></tr>
-			</tbody>
-		</table>
-		<p class="small muted">
-			La valeur de votre temps ({formatEur(result.r.valuedTimeCents)} ici) est un coût économique : ce n’est pas une dépense, mais c’est ce que vous gagneriez en
-			travaillant ailleurs pendant ce temps.
-		</p>
-	{/if}
+	<details class="assume">
+		<summary>Comment ce prix minimum est calculé ({result.ok ? formatEur(result.r.floorCents) : 'détail'})</summary>
+		{#if result.ok}
+			<table class="data" style="margin-top:0.5rem">
+				<tbody>
+					{#each result.r.lines as l (l.key)}
+						<tr><td>{l.label}<br /><span class="small muted">{l.detail}</span></td><td class="r num">{formatEur(l.cents)}</td></tr>
+					{/each}
+					<tr class="total"><td>Coût total</td><td class="r num">{formatEur(result.r.totalCostCents)}</td></tr>
+					<tr><td>{reserveWord} : {formatPct(result.r.marginBp / 10000)} du prix<br /><span class="small muted">coût ÷ (1 − {formatPct(result.r.marginBp / 10000)}), arrondi au centime supérieur</span></td><td class="r num">{formatEur(result.r.floorCents - result.r.totalCostCents)}</td></tr>
+					<tr class="total"><td>Prix minimum par passage</td><td class="r num">{formatEur(result.r.floorCents)}</td></tr>
+				</tbody>
+			</table>
+			<p class="small muted">
+				La valeur de votre temps ({formatEur(result.r.valuedTimeCents)} ici) est un coût économique : ce n’est pas une dépense, mais c’est ce que vous gagneriez en
+				travaillant ailleurs pendant ce temps.
+			</p>
+		{/if}
+	</details>
 
 	<details class="assume">
 		<summary>Modifier les hypothèses de ce devis</summary>

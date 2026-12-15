@@ -5,6 +5,7 @@
 	import { replaceState } from '$app/navigation';
 	import { untrack } from 'svelte';
 	import RouteMap, { type MapLeg, type MapStop } from '#lib/components/RouteMap.svelte';
+	import RoundComposer from '#lib/components/RoundComposer.svelte';
 	import { addDays, formatDateFr, minutesToHHMM, startOfWeek, todayParis } from '#lib/domain/dates.ts';
 	import { formatKm, formatMinutes, formatSignedMinutes } from '#lib/domain/money.ts';
 	import type { DayView } from '#lib/server/roundview.ts';
@@ -32,6 +33,19 @@
 	}>(null);
 	let reorder = $state.raw<null | { method: string; evaluated: number; ms: number; savedTravelMin: number; savedMeters: number; original: DayView; improved: DayView; order: { contractId: number; start: number }[] }>(null);
 	let legEdit = $state<{ fromKey: string; toKey: string; label: string; minutes: number; km: number } | null>(null);
+
+	// On-the-fly tournée composer (opened directly via button, ?composer=1, or ?addLat=... from the map)
+	const initialStopFromUrl = untrack(() => {
+		const lat = Number(page.url.searchParams.get('addLat'));
+		const lng = Number(page.url.searchParams.get('addLng'));
+		const name = page.url.searchParams.get('addName');
+		const address = page.url.searchParams.get('addAddress');
+		if (Number.isFinite(lat) && Number.isFinite(lng) && (lat !== 0 || lng !== 0) && name) {
+			return { label: name, address: address || name, lat, lng, durationMin: 60 };
+		}
+		return null;
+	});
+	let composerOpen = $state(untrack(() => page.url.searchParams.get('composer') === '1' || initialStopFromUrl !== null));
 
 	const range = $derived(view === 'week' ? { from: startOfWeek(anchor), to: addDays(startOfWeek(anchor), 6) } : { from: anchor, to: anchor });
 	const day = $derived(days.find((d) => d.date === selectedDate) ?? days[0] ?? null);
@@ -266,6 +280,9 @@
 		<a class="btn small ghost" href="/app/equipe/affectations">Affectations</a>
 	{/if}
 	<div class="row nav">
+		<button class="btn small primary" onclick={() => (composerOpen = !composerOpen)}>
+			{composerOpen ? 'Masquer le constructeur' : '+ Composer une tournée'}
+		</button>
 		<button class="btn small" onclick={() => shift(-1)} aria-label={view === 'week' ? 'Semaine précédente' : 'Jour précédent'}>‹</button>
 		<button class="btn small" onclick={() => { anchor = today; selectedDate = today; }}>Aujourd’hui</button>
 		<button class="btn small" onclick={() => shift(1)} aria-label={view === 'week' ? 'Semaine suivante' : 'Jour suivant'}>›</button>
@@ -277,6 +294,24 @@
 	</div>
 </div>
 {#if error}<p class="notice danger" role="alert">{error}</p>{/if}
+
+{#if composerOpen}
+	<RoundComposer
+		initialDate={selectedDate || today}
+		sites={data.sites}
+		fallbackCenter={[data.settings.base?.lat ?? data.settings.regionLat, data.settings.base?.lng ?? data.settings.regionLng]}
+		initialStop={initialStopFromUrl}
+		workerId={resource.startsWith('w') ? Number(resource.slice(1)) : null}
+		onclose={() => (composerOpen = false)}
+		oncreated={async (d) => {
+			composerOpen = false;
+			anchor = d;
+			selectedDate = d;
+			replaceState(`?date=${d}`, {});
+			await load();
+		}}
+	/>
+{/if}
 
 <div class="layout">
 	<div class="cal panel" aria-busy={loading}>
@@ -322,7 +357,7 @@
 					{#each day.conflicts as c, i (i)}<p class="notice danger small">{c.message}</p>{/each}
 					{#each day.unlocated as u (u.siteId)}<p class="notice warn small"><a href="/app/sites/{u.siteId}">{u.label}</a> n’est pas localisé : il n’apparaît pas dans le trajet.</p>{/each}
 				{:else}
-					<p class="muted small">Aucun passage ce jour-là.</p>
+					<p class="muted small">Aucun passage ce jour-là. <button class="linklike" onclick={() => (composerOpen = true)}>Composer une tournée pour ce jour →</button></p>
 				{/if}
 				<RouteMap stops={md.stops} legs={md.legs} center={[day.home.lat, day.home.lng]} selected={selectedItem} height="300px" label="Carte de la journée" onselect={(id) => (selectedItem = id)} />
 				<ol class="legs small">
